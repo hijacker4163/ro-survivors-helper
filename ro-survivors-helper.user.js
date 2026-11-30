@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.11
+// @version      2.0.12
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容 HANS 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、自動拾取走位與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.11';
+  const SCRIPT_VERSION = '2.0.12';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -605,16 +605,73 @@
       banish: ['後退迴避']
     },
     acolyte: {
-      focus: ['治癒術', '聖光重擊'],
-      banish: ['製造聖水', '十字架神罰']
+      focus: ['治癒術', '神聖重擊'],
+      banish: ['天使之光', '緩速術']
+    },
+    // 二轉職業預設專注/放逐配置 (相容台版 HANS 與國際版二轉)
+    knight: {
+      focus: ['騎乘攻擊', '衝鋒攻擊'],
+      banish: ['反擊']
+    },
+    crusader: {
+      focus: ['聖十字攻擊', '聖錘 十字星'],
+      banish: ['自動防禦']
+    },
+    wizard: {
+      focus: ['隕石術', '暴風雪', '怒雷強擊'],
+      banish: ['火柱攻擊']
+    },
+    sage: {
+      focus: ['地震術', '崩裂術'],
+      banish: ['隨機技能']
+    },
+    hunter: {
+      focus: ['閃電衝擊', '動物猛擊'],
+      banish: ['睡魔陷阱']
+    },
+    bard: {
+      focus: ['奧義箭亂舞', '戰鼓震天'],
+      banish: ['洛奇的悲鳴']
+    },
+    priest: {
+      focus: ['十字驅魔攻擊', '光耀之堂'],
+      banish: ['暗之障壁']
+    },
+    monk: {
+      focus: ['連環全身掌', '阿修羅霸凰拳'],
+      banish: ['蓄氣']
+    },
+    assassin: {
+      focus: ['音速投擲', '無影之牙'],
+      banish: ['偽裝']
+    },
+    rogue: {
+      focus: ['背刺', '潛擊'],
+      banish: ['塗鴉']
+    },
+    blacksmith: {
+      focus: ['旋風斧', '無視體型攻擊'],
+      banish: ['尋找礦石']
+    },
+    alchemist: {
+      focus: ['強酸攻擊', '火煙瓶投擲'],
+      banish: ['生物調撥']
+    },
+    star_gladiator: {
+      focus: ['太陽的溫暖', '太陽爆炸'],
+      banish: ['融合']
+    },
+    soul_linker: {
+      focus: ['艾斯麻', '凱阿希'],
+      banish: ['艾斯提']
     },
     thief: {
-      focus: ['施毒', '飛刀陣'],
-      banish: ['噴沙', '撒菱']
+      focus: ['施毒', '飛刀扇'],
+      banish: ['噴砂', '撒菱']
     },
     merchant: {
       focus: ['金錢攻擊', '手推車衝撞'],
-      banish: ['手推車折價']
+      banish: ['露天商店']
     },
     taekwon: {
       focus: ['旋風踢', '還擊踢'],
@@ -1118,40 +1175,73 @@
 ];
 
   /**
-   * 圖書館 Wiki 動態爬蟲 (當遊戲內開啟 #wiki 介面時自動同步更新道具效果)
+   * 圖書館 Wiki 動態爬蟲 (當遊戲內開啟 #wiki 介面時自動同步更新道具、技能與神祇資訊)
+   * 支援爬取 #wiki 所有項目與核心神祇（包含普通攻擊神祇）
    */
   function crawlWikiItems() {
     try {
+      // 1. 常規道具與神祇項目爬取 (.wk-item)
       const wikiItems = document.querySelectorAll('#wiki .wk-item, #wiki .wk-slot-box .wk-item');
-      if (wikiItems.length === 0) return;
-      wikiItems.forEach(el => {
-        const bEl = el.querySelector('b');
-        const smallEl = el.querySelector('small');
-        const imgEl = el.querySelector('img');
-        const name = bEl?.textContent?.trim() || '';
-        const desc = smallEl?.textContent?.trim() || '';
-        const imgSrc = imgEl?.src || '';
-        if (!name) return;
+      if (wikiItems.length > 0) {
+        wikiItems.forEach(el => {
+          const bEl = el.querySelector('b');
+          const smallEl = el.querySelector('small');
+          const imgEl = el.querySelector('img');
+          const name = bEl?.textContent?.trim() || '';
+          const desc = smallEl?.textContent?.trim() || '';
+          if (!name) return;
 
-        const found = RUN_ITEMS_DATABASE.find(it => it.name_zh === name || it.name_en === name || it.name_es === name);
-        if (found) {
-          if (desc && (!found.desc || found.desc.length < desc.length)) {
-            found.desc = desc;
+          const isDeityItem = name.toLowerCase().includes('deity') || name.includes('神祇') || desc.toLowerCase().includes('deity') || desc.includes('神祇');
+          const found = RUN_ITEMS_DATABASE.find(it => it.name_zh === name || it.name_en === name || it.name_es === name);
+          if (found) {
+            if (desc && (!found.desc || found.desc.length < desc.length)) {
+              found.desc = desc;
+            }
+            if (isDeityItem && found.slot !== 'deity') {
+              found.slot = 'deity';
+            }
+          } else {
+            RUN_ITEMS_DATABASE.push({
+              id: name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
+              slot: isDeityItem ? 'deity' : 'item',
+              name_zh: name,
+              name_en: name,
+              name_es: name,
+              icon: '',
+              desc: desc
+            });
           }
-        } else {
-          RUN_ITEMS_DATABASE.push({
-            id: name.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-            slot: 'item',
-            name_zh: name,
-            name_en: name,
-            name_es: name,
-            icon: '',
-            desc: desc
-          });
-        }
-      });
+        });
+      }
+
+      // 2. 職業技能神祇列表爬取 (.wk-deity-list .wk-deity-sk)
+      // 依據 Wiki 原生結構: .wk-deity-hd 包含技能名稱，ul[data-dsk] 包含加成效果
+      const deitySkillCards = document.querySelectorAll('#wiki .wk-deity-list .wk-deity-sk');
+      if (deitySkillCards.length > 0) {
+        deitySkillCards.forEach(skCard => {
+          const bEl = skCard.querySelector('.wk-deity-hd b') || skCard.querySelector('b');
+          const ulEl = skCard.querySelector('ul[data-dsk]');
+          const rawName = bEl?.textContent?.trim() || '';
+          if (!rawName) return;
+
+          const cleanName = rawName.replace(/deity/i, '').trim();
+          const dskId = ulEl?.getAttribute('data-dsk') || cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          const effectDesc = Array.from(skCard.querySelectorAll('li')).map(li => li.textContent.trim()).join('；');
+
+          // 若在當前職業技能庫中，自動豐富該技能的神祇描述
+          for (const jobKey of Object.keys(JOB_DATABASE)) {
+            const job = JOB_DATABASE[jobKey];
+            if (job && Array.isArray(job.skills)) {
+              const matchedSkill = job.skills.find(s => s.id === dskId || s.name === cleanName || cleanName.includes(s.name) || s.name.includes(cleanName));
+              if (matchedSkill && effectDesc) {
+                matchedSkill.deityDesc = effectDesc;
+              }
+            }
+          }
+        });
+      }
     } catch (e) {
-      console.warn('[RO Controller] 圖書館 Wiki 道具爬取例外:', e);
+      console.warn('[RO Controller] 圖書館 Wiki 道具與神祇爬取例外:', e);
     }
   }
 
@@ -1204,6 +1294,8 @@
       bank_30s_tip: '每隔 30 秒批次開啟累積之選卡',
       bank_60s_tip: '每隔 60 秒批次開啟累積之選卡',
       auto_festival: '🏮 優先循環燈籠節活動 (洛陽)',
+      auto_festival_gacha: '🎰 燈籠節自動扭蛋 (優先 x9/極速跳過動畫)',
+      festival_skip_anim: '⚡ 燈籠節扭蛋極速跳過動畫',
       auto_lobby: '🌐 自動隨機選大廳 (避開滿員)',
       auto_resume: '⏸️ 自動解除暫停 (切分頁/ESC)',
       background_mode: '🔄 允許縮小與切頁 (背景運行)',
@@ -1296,7 +1388,7 @@
       kiting_radius: '風箏半徑：',
       kiting_radius_tip: '圓周風箏拉打時圍繞戰鬥中心點的巡航半徑 (100px ~ 1000px，預設 800px)',
       // 技能彈窗
-      skills_modal_title: '🎯 職業技能專注與放逐配置',
+      skills_modal_title: '⭐ 職業技能優先與不選策略配置',
       skills_affix_pref: '✨ 技能升級詞綴偏好優先順位 (點擊切換/選取):',
       skills_tip: '💡 提示：點擊按鈕可即時切換「專注 (×3 出現率)」、「放逐 (移出抽卡池)」或「正常」狀態。'
     },
@@ -1344,6 +1436,8 @@
       bank_30s_tip: 'Batch open banked upgrades every 30s',
       bank_60s_tip: 'Batch open banked upgrades every 60s',
       auto_festival: '🏮 Loop Lantern Festival (Louyang)',
+      auto_festival_gacha: '🎰 Auto Festival Gacha (Priority x9 / Skip Anim)',
+      festival_skip_anim: '⚡ Skip Festival Gacha Animations',
       auto_lobby: '🌐 Auto Select Lobby (Avoid full)',
       auto_resume: '⏸️ Auto Resume (Tab/ESC)',
       background_mode: '🔄 Background Mode (Minimize/Tab)',
@@ -1541,12 +1635,12 @@
         BASIC_ATTACK_SKILL,
         { id: 'double_strafe', name: '二連矢', en: 'Double Strafe', desc: '射出兩支強勁箭矢' },
         { id: 'arrow_shower', name: '箭雨', en: 'Arrow Shower', desc: '對目標區域發射箭雨' },
-        { id: 'arrow_rain', name: '連環箭雨', en: 'Arrow Rain', desc: '大範圍持續落箭' },
+        { id: 'arrow_rain', name: '箭矢暴雨', en: 'Arrow Rain', desc: '大範圍持續落箭' },
         { id: 'arrow_repel', name: '衝鋒箭', en: 'Arrow Repel', desc: '擊退敵人的強效射擊' },
-        { id: 'fire_arrow', name: '火箭', en: 'Fire Arrow', desc: '附加火屬性穿刺傷害' },
-        { id: 'arcane_shot', name: '秘法射擊', en: 'Arcane Shot', desc: '蘊含魔法威力的箭矢' },
+        { id: 'fire_arrow', name: '火焰箭', en: 'Fire Arrow', desc: '附加火屬性穿刺傷害' },
+        { id: 'arcane_shot', name: '奧術射擊', en: 'Arcane Shot', desc: '蘊含魔法威力的箭矢' },
         { id: 'concentration', name: '心神凝聚', en: 'Improve Concentration', desc: '提升命中、敏捷與攻擊' },
-        { id: 'retreat', name: '後退迴避', en: 'Retirada', desc: '戰略後退拉開距離' }
+        { id: 'retreat', name: '撤退', en: 'Retirada', desc: '戰略後退拉開距離' }
       ]
     },
     acolyte: {
@@ -1557,11 +1651,11 @@
         { id: 'heal', name: '治癒術', en: 'Heal', desc: '為自身或隊友回復生命值' },
         { id: 'holy_light', name: '神聖之光', en: 'Holy Light', desc: '聖屬性單體光芒打擊' },
         { id: 'blessing', name: '天使之賜福', en: 'Blessing', desc: '全面提升力量、敏捷與智力' },
-        { id: 'holy_smite', name: '聖光重擊', en: 'Holy Smite', desc: '聖屬性範圍神罰' },
+        { id: 'holy_smite', name: '神聖重擊', en: 'Holy Smite', desc: '聖屬性範圍神罰' },
         { id: 'ruwach', name: '光獵', en: 'Ruwach', desc: '召喚聖光顯形並傷害周圍隱匿敵人' },
         { id: 'decrease_agi', name: '緩速術', en: 'Decrease AGI', desc: '大幅降低怪物移動速度' },
-        { id: 'signum_crucis', name: '十字架神罰', en: 'Signum Crucis', desc: '削弱不死與惡魔系防禦' },
-        { id: 'aqua_benedicta', name: '製造聖水', en: 'Aqua Benedicta', desc: '提升神聖抵抗與淨化' }
+        { id: 'signum_crucis', name: '天使之光', en: 'Signum Crucis', desc: '削弱不死與惡魔系防禦' },
+        { id: 'aqua_benedicta', name: '天使之淚', en: 'Aqua Benedicta', desc: '灑下聖水形成神聖水窪持續淨化治療 (原製造聖水)' }
       ]
     },
     thief: {
@@ -1570,9 +1664,9 @@
       skills: [
         BASIC_ATTACK_SKILL,
         { id: 'envenom', name: '施毒', en: 'Envenom', desc: '攻擊附加致命毒素' },
-        { id: 'sand_attack', name: '噴沙', en: 'Sand Attack', desc: '使面前敵人失明與受創' },
-        { id: 'fan_of_knives', name: '飛刀陣', en: 'Fan of Knives', desc: '向四周投擲大量短刀' },
-        { id: 'poison_bomb', name: '毒霧爆彈', en: 'Poison Bomb', desc: '引爆大範圍劇毒煙霧' },
+        { id: 'sand_attack', name: '噴砂', en: 'Sand Attack', desc: '使面前敵人失明與受創' },
+        { id: 'fan_of_knives', name: '飛刀扇', en: 'Fan of Knives', desc: '向四周投擲大量短刀' },
+        { id: 'poison_bomb', name: '毒藥瓶', en: 'Poison Bomb', desc: '引爆大範圍劇毒煙霧' },
         { id: 'shadowstep', name: '影步', en: 'Shadowstep', desc: '迅速穿梭於陰影中 (暗影步)' },
         { id: 'caltrops', name: '撒菱', en: 'Caltrops', desc: '地面散佈刺菱刺傷踏過敵人' },
         { id: 'stone_fling', name: '投擲石頭', en: 'Throw Stone', desc: '擊暈目標' },
@@ -1589,8 +1683,8 @@
         { id: 'cart_rush', name: '手推車衝撞', en: 'Cart Rush', desc: '推車急速向前衝撞突圍' },
         { id: 'zeny_rain', name: '金幣雨', en: 'Zeny Rain', desc: '天上灑落金幣轟炸全場' },
         { id: 'crazy_uproar', name: '大聲吶喊', en: 'Crazy Uproar', desc: '咆哮提升自身力量' },
-        { id: 'vending', name: '手推車折價', en: 'Discount', desc: '開啟寶箱金幣花費打折' },
-        { id: 'enlarge_weight', name: '增加重量限制', en: 'Enlarge Weight Limit', desc: '提升道具攜帶與效益' }
+        { id: 'vending', name: '露天商店', en: 'Discount', desc: '開啟寶箱金幣花費打折' },
+        { id: 'enlarge_weight', name: '負重量上升', en: 'Enlarge Weight Limit', desc: '提升道具攜帶與效益' }
       ]
     },
     taekwon: {
@@ -1629,6 +1723,206 @@
         { id: 'ground_drift', name: '地面飄移', en: 'Ground Drift', desc: '在地面設置連環地雷' },
         { id: 'tracking', name: '追蹤射擊', en: 'Tracking', desc: '精準鎖定狙擊致命弱點' }
       ]
+    },
+
+    // ==========================================
+    // ⚔️ 二轉進階職業資料庫 (官方圖書館完整收錄)
+    // ==========================================
+    knight: {
+      name: '騎士 (Knight)',
+      icon: '🐎',
+      base: 'swordsman',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'brandish_spear', name: '騎乘攻擊', en: 'Brandish Spear', desc: '長矛旋轉揮擊橫掃大範圍敵人' },
+        { id: 'charge_attack', name: '衝鋒攻擊', en: 'Charge Attack', desc: '向遠方敵人疾速衝撞造成強烈衝擊' },
+        { id: 'pierce', name: '連刺攻擊', en: 'Pierce', desc: '對目標進行高速連續刺擊' },
+        { id: 'spear_boomerang', name: '投擲長矛攻擊', en: 'Spear Boomerang', desc: '擲出長矛後飛回，重創路徑敵人' },
+        { id: 'auto_counter', name: '反擊', en: 'Counter Attack', desc: '格擋敵方攻擊並施予致命反擊' },
+        { id: 'bowling_bash', name: '怪物互擊', en: 'Bowling Bash', desc: '將怪物重擊互撞引發連鎖骨牌傷害' }
+      ]
+    },
+    crusader: {
+      name: '十字軍 (Crusader)',
+      icon: '🛡️',
+      base: 'swordsman',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'spear_quicken', name: '長矛加速術', en: 'Spear Quicken', desc: '極限提升長矛攻擊速度與急速' },
+        { id: 'shield_charge', name: '盾擊', en: 'Shield Charge', desc: '用盾牌猛擊目標並擊退暈眩' },
+        { id: 'holy_cross', name: '聖十字攻擊', en: 'Holy Cross', desc: '以神聖雙重十字斬擊目標' },
+        { id: 'grand_cross', name: '聖錘 十字星', en: 'Grand Cross', desc: '在大範圍召喚巨型十字神聖審判光柱' },
+        { id: 'shield_boomerang', name: '迴旋盾擊', en: 'Shield Boomerang', desc: '將盾牌如迴力鏢般拋擲打擊敵人' },
+        { id: 'auto_guard', name: '自動防禦', en: 'Auto Guard', desc: '機率完全格擋受到的物理傷害' }
+      ]
+    },
+    wizard: {
+      name: '巫師 (Wizard)',
+      icon: '🧙‍♂️',
+      base: 'mage',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'meteor_storm', name: '隕石術', en: 'Meteor Storm', desc: '召喚毀天滅地的巨型天降隕石雨' },
+        { id: 'fire_pillar', name: '火柱攻擊', en: 'Fire Pillar', desc: '在地面設下連鎖火柱陷阱' },
+        { id: 'frost_nova', name: '霜凍之術', en: 'Frost Nova', desc: '以自身為中心爆發寒冰環冰凍周圍' },
+        { id: 'storm_gust', name: '暴風雪', en: 'Storm Gust', desc: '極大範圍極寒風暴連續冰凍與擊退' },
+        { id: 'jupitel_thunder', name: '雷鳴術', en: 'Jupitel Thunder', desc: '發射強勁連擊雷球重擊並大幅擊退' },
+        { id: 'lord_of_vermilion', name: '怒雷強擊', en: 'Lord of Vermilion', desc: '召喚整片天際的神聖雷網持續狂轟' }
+      ]
+    },
+    sage: {
+      name: '賢者 (Sage)',
+      icon: '📖',
+      base: 'mage',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'volcano', name: '火元素領域', en: 'Volcano', desc: '鋪設熾熱領域強化火屬性傷害與攻擊力' },
+        { id: 'deluge', name: '水元素領域', en: 'Deluge', desc: '鋪設水流領域強化水屬性傷害與最大生命' },
+        { id: 'earth_spike', name: '地震術', en: 'Earth Spike', desc: '自地面突刺地刺貫穿目標' },
+        { id: 'heavens_drive', name: '崩裂術', en: "Heaven's Drive", desc: '在大範圍地面引發連續地殼震裂' },
+        { id: 'hindsight', name: '自動念咒', en: 'Hindsight', desc: '普通攻擊時機率自動觸發施放魔法箭' },
+        { id: 'abracadabra', name: '隨機技能', en: 'Abracadabra', desc: '不可預測的奇跡咒語隨機施展強大魔法' }
+      ]
+    },
+    hunter: {
+      name: '獵人 (Hunter)',
+      icon: '🦅',
+      base: 'archer',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'blitz_beat', name: '閃電衝擊', en: 'Blitz Beat', desc: '指揮獵鷹自高空高速俯衝穿刺敵人' },
+        { id: 'detecting', name: '獵鷹尋敵', en: 'Detecting', desc: '派出獵鷹偵測周圍隱匿敵人與弱點' },
+        { id: 'claymore_trap', name: '爆散陷阱', en: 'Claymore Trap', desc: '設置大威力地雷陷阱引發猛烈火屬爆炸' },
+        { id: 'sandman', name: '睡魔陷阱', en: 'Sandman', desc: '設置睡眠陷阱使踩中的怪物群陷入沉睡' },
+        { id: 'beast_strafing', name: '動物猛擊', en: 'Beast Strafing', desc: '對野獸與各類怪物施展極限二連貫穿射擊' },
+        { id: 'phantasmic_arrow', name: '幻影箭', en: 'Phantasmic Arrow', desc: '射出難以捉摸的念屬性幻影魔箭擊退目標' }
+      ]
+    },
+    bard: {
+      name: '吟遊詩人/舞孃 (Bard/Dancer)',
+      icon: '🎵',
+      base: 'archer',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'arrow_vulcan', name: '奧義箭亂舞', en: 'Arrow Vulcan', desc: '配合旋律瞬間暴射極大量致命箭雨' },
+        { id: 'dissonance', name: '不諧和音', en: 'Dissonance', desc: '彈奏不諧和音波持續傷害周圍敵群' },
+        { id: 'lullaby', name: '搖籃曲', en: 'Lullaby', desc: '演奏安詳旋律使周遭大批魔物沉睡' },
+        { id: 'lokis_veil', name: '洛奇的悲鳴', en: "Loki's Veil", desc: '封印區域內所有怪物的特殊技能與命中' },
+        { id: 'drum_battlefield', name: '戰鼓震天', en: 'A Drum on the Battlefield', desc: '激昂戰鼓大幅提升自身與隊友的攻擊力與防禦' },
+        { id: 'siegfried', name: '不死神齊格弗里德', en: 'Invulnerable Siegfried', desc: '傳奇之歌全面提升全隊屬性抗性與免傷' }
+      ]
+    },
+    priest: {
+      name: '祭司 (Priest)',
+      icon: '✨',
+      base: 'acolyte',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'sanctuary', name: '光耀之堂', en: 'Sanctuary', desc: '地面設立神聖領域，持續治療友軍並重創不死/惡魔系' },
+        { id: 'safety_wall', name: '暗之障壁', en: 'Safety Wall', desc: '生成光之壁障，完全抵擋即將承受的數次近戰攻擊' },
+        { id: 'benedictio', name: '聖母之祈福', en: 'Benedictio', desc: '凝聚神聖光華祝福武器與攻擊，大幅提升神聖傷害' },
+        { id: 'magnus_exorcismus', name: '十字驅魔攻擊', en: 'Magnus Exorcismus', desc: '在大範圍地面降下聖潔十字神罰，對魔物狂轟濫炸' },
+        { id: 'impositio', name: '神威祈福', en: 'Impositio Manus', desc: '賦予神聖威能，大幅提升全隊 ATK 與命中' },
+        { id: 'magnificat', name: '聖母之頌歌', en: 'Magnificat', desc: '吟唱聖母讚歌，倍增全隊自然生命與魔力回復' }
+      ]
+    },
+    monk: {
+      name: '武僧 (Monk)',
+      icon: '🥋',
+      base: 'acolyte',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'call_spirits', name: '蓄氣', en: 'Call Spirits', desc: '凝聚精神召喚氣彈環繞護身' },
+        { id: 'finger_offensive', name: '彈指神通', en: 'Finger Offensive', desc: '將身上氣彈連續激射轟向遠方目標' },
+        { id: 'chain_combo', name: '連環全身掌', en: 'Chain Combo', desc: '六合拳後的極速四連猛烈掌擊' },
+        { id: 'combo_finish', name: '猛龍誇強', en: 'Combo Finish', desc: '連擊終結技，將氣勁全部轟入敵人引發擊飛' },
+        { id: 'fury', name: '爆氣', en: 'Fury', desc: '釋放體內全部潛能，大幅提升暴擊率與物理攻擊' },
+        { id: 'asura_strike', name: '阿修羅霸凰拳', en: 'Asura Strike', desc: '終極一拳，消耗全部氣彈與 SP 打出毀滅性無屬性一擊' }
+      ]
+    },
+    assassin: {
+      name: '刺客 (Assassin)',
+      icon: '🗡️',
+      base: 'thief',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'sonic_blow', name: '音速投擲', en: 'Sonic Blow', desc: '以超越音速的雙手拳刃八連擊重創並暈眩目標' },
+        { id: 'grimtooth', name: '無影之牙', en: 'Grimtooth', desc: '自地底彈射出銳利牙刺穿透一直線上的敵人' },
+        { id: 'enchant_poison', name: '塗毒', en: 'Enchant Poison', desc: '為武器塗抹致命劇毒，攻擊附加毒屬性傷害' },
+        { id: 'venom_dust', name: '病毒散撥', en: 'Venom Dust', desc: '在地面灑下大片毒粉，讓踩過的所有魔物劇烈中毒' },
+        { id: 'cloaking', name: '偽裝', en: 'Cloaking', desc: '融入周遭環境進入匿蹤潛行狀態大幅提升迴避' },
+        { id: 'venom_knife', name: '毒刃', en: 'Venom Knife', desc: '投擲淬毒飛刀進行精準遠程刺殺' }
+      ]
+    },
+    rogue: {
+      name: '流氓 (Rogue)',
+      icon: '🎭',
+      base: 'thief',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'back_stab', name: '背刺', en: 'Back Stab', desc: '瞬間繞至敵人背後施予致命暴擊背刺' },
+        { id: 'raid', name: '潛擊', en: 'Raid', desc: '從潛匿中驟然現身突襲四周所有敵人造成混亂' },
+        { id: 'divest_weapon', name: '卸除武器', en: 'Divest Weapon', desc: '強制卸除敵方武裝，大幅削弱其攻擊力' },
+        { id: 'intimidate', name: '脅持', en: 'Intimidate', desc: '猛烈打擊並連同目標隨機瞬移，使其喪失戰意' },
+        { id: 'steal_coin', name: '偷錢', en: 'Steal Coin', desc: '在攻擊時順手牽羊搜刮目標身上的額外 Zeny' },
+        { id: 'graffiti', name: '塗鴉', en: 'Graffiti', desc: '在地面留下混亂塗鴉妨礙並嘲弄接近的魔物' }
+      ]
+    },
+    blacksmith: {
+      name: '鐵匠 (Blacksmith)',
+      icon: '🔨',
+      base: 'merchant',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'axe_tornado', name: '旋風斧', en: 'Axe Tornado', desc: '旋轉揮舞巨大戰斧形成狂暴風暴削碎周圍敵人' },
+        { id: 'axe_boomerang', name: '回力斧', en: 'Axe Boomerang', desc: '將巨斧如迴力鏢飛擲破空擊退遠程目標' },
+        { id: 'weapon_perfection', name: '無視體型攻擊', en: 'Weapon Perfection', desc: '武器精準度極致提升，對小中大型魔物皆造成 100% 滿額傷害' },
+        { id: 'rush_quake', name: '衝擊震地', en: 'Rush Quake', desc: '鐵鎚重擊地面產生地震衝擊波擊暈四周群怪' },
+        { id: 'greed', name: '貪婪', en: 'Greed', desc: '瞬間將自身周圍所有掉落物品與戰利品全部吸入背包' },
+        { id: 'ore_discovery', name: '尋找礦石', en: 'Ore Discovery', desc: '擊殺魔物時額外挖掘出稀有精煉礦石' }
+      ]
+    },
+    alchemist: {
+      name: '鍊金術師 (Alchemist)',
+      icon: '🧪',
+      base: 'merchant',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'acid_terror', name: '強酸攻擊', en: 'Acid Terror', desc: '投擲強酸腐蝕瓶重創目標並機率融毀防具' },
+        { id: 'demonstration', name: '火煙瓶投擲', en: 'Demonstration', desc: '砸出火煙瓶在地面燃起持續燃燒的熊熊烈火' },
+        { id: 'call_homunculus', name: '生命體召喚', en: 'Call Homunculus', desc: '召喚專屬人工生命體並肩作戰' },
+        { id: 'summon_flora', name: '生物調撥', en: 'Summon Flora', desc: '在地面播種食人花自主攻擊周圍魔物' },
+        { id: 'potion_pitcher', name: '藥水投擲', en: 'Potion Pitcher', desc: '快速投擲回復藥水為自身或隊友即時恢復 HP' },
+        { id: 'chemical_protection', name: '化學保護', en: 'Chemical Protection', desc: '為全身裝備施加化學塗層，完全免疫裝備損壞與脫除' }
+      ]
+    },
+    star_gladiator: {
+      name: '拳聖 (Star Gladiator)',
+      icon: '☀️',
+      base: 'taekwon',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'warmth_sun', name: '太陽的溫暖', en: 'Warmth of the Sun', desc: '周身環繞熾熱太陽屏障，持續灼燒並擊退貼身敵人' },
+        { id: 'solar_burst', name: '太陽爆炸', en: 'Solar Burst', desc: '引爆耀眼太陽之力造成大範圍火屬毀滅打擊' },
+        { id: 'full_moon_kick', name: '滿月腳', en: 'Full Moon Kick', desc: '如滿月般圓弧飛踢橫掃周身所有魔物' },
+        { id: 'new_moon_kick', name: '朔月腳', en: 'New Moon Kick', desc: '自空中下墜踢擊引發衝擊波波及周圍' },
+        { id: 'falling_star', name: '流星殞落', en: 'Falling Star', desc: '召喚璀璨流星自天際墜落轟炸敵陣' },
+        { id: 'union', name: '融合', en: 'Union', desc: '日月星三大天體力量融合，攻擊無視防禦且飛天浮空' }
+      ]
+    },
+    soul_linker: {
+      name: '悟靈士 (Soul Linker)',
+      icon: '👻',
+      base: 'taekwon',
+      skills: [
+        BASIC_ATTACK_SKILL,
+        { id: 'esma', name: '艾斯麻', en: 'Esma', desc: '凝聚念動靈魂彈重創目標並附加免傷' },
+        { id: 'estin', name: '艾斯提', en: 'Estin', desc: '小型魔法衝擊推開敵人並造成風屬傷害' },
+        { id: 'estun', name: '艾斯敦', en: 'Estun', desc: '中型衝擊波重擊目標並造成短暫暈眩' },
+        { id: 'kaizel', name: '凱易哲', en: 'Kaizel', desc: '靈魂復活守護，致死時立即滿血原地復活' },
+        { id: 'kaahi', name: '凱阿希', en: 'Kaahi', desc: '每次承受傷害時消耗 SP 自動大量回復 HP' },
+        { id: 'kaupe', name: '凱誣僕', en: 'Kaupe', desc: '靈魂庇護，以 100% 機率完全閃避下一次受到的致命打擊' }
+      ]
     }
   };
 
@@ -1646,6 +1940,11 @@
     { id: 'byalan', name: '4. 柏亞蘭島 (Lv 16–20)', en: '4. Byalan Island (Lv 16–20)', index: 3 },
     { id: 'payon', name: '5. 斐揚森林 (Lv 21–25)', en: '5. Payon Forest (Lv 21–25)', index: 4 },
     { id: 'payon_cave', name: '6. 斐揚洞穴 (Lv 26–30)', en: '6. Payon Cave (Lv 26–30)', index: 5 },
+    { id: 'prt_castle', name: '7. 普隆德拉城 (Lv 31–35)', en: '7. Prontera Castle (Lv 31–35)', index: 6 },
+    { id: 'geffen', name: '8. 吉芬原野 (Lv 31–34)', en: '8. Geffen Fields (Lv 31–34)', index: 7 },
+    { id: 'goblin_camp', name: '9. 哥布靈營地 (Lv 34–37)', en: '9. Goblin Camp (Lv 34–37)', index: 8 },
+    { id: 'goblin_throne', name: '10. 哥布靈王座 (Lv 37–40)', en: '10. Goblin Throne (Lv 37–40)', index: 9 },
+    { id: 'pyramid', name: '11. 夢羅克金字塔 (Lv 41–50)', en: '11. Morroc Pyramid (Lv 41–50)', index: 10 },
     { id: 'louyang', name: '🏮 洛陽 燈籠節活動 (Lv 26–30)', en: '🏮 Louyang Lantern Festival', index: -1 }
   ];
 
@@ -1691,6 +1990,8 @@
     partyInviteFriends: [],      // 👥 隊長模式下目標自動組隊的好友名單 (字串陣列)
     autoSelectLobby: true,    // 自動隨機選擇大廳 (避開額滿大廳)
     autoFestival: false,      // 🏮 優先循環燈籠節活動 (洛陽刷扭蛋)
+    autoFestivalGacha: true,  // 🎰 燈籠節活動視窗自動轉扭蛋 (優先 x9，沒有則單抽)
+    festivalGachaSkipAnim: true, // ⚡ 燈籠節扭蛋跳過動畫 (秒開秒關)
     targetStage: 'auto',      // 目標關卡 ID ('auto', 'prontera', 'payon_cave', 'louyang', 等)
     targetChapter: 0,         // 🎯 目標章節 (0: 維持當前/自動, 1: 第一章, 2: 第二章, 99: 副本)
     targetLap: -1,            // 🔄 目標周目 (-1: 🚀 自動挑戰最新已解鎖周目, 0: 維持當前不切換, 1~N: 指定固定周目)
@@ -1714,13 +2015,15 @@
     autoMovement: true,       // 🏃 戰鬥自動走位 (預設開啟，智慧拾取寶箱、磁鐵、卡片、裝備、肉塊與經驗)
     movementMode: 'smart_loot', // 走位模式: 'smart_loot' (智慧拾荒撿寶), 'orbital' (圓周風箏拉打), 'stationary_defense' (定點防守求生)
     kitingRadius: 800,        // 🌀 風箏走位半徑 (像素，推薦 400~800)
+    bossKitingRadius: 220,    // 👑 首領戰鬥環繞風箏距離 (像素，推薦 180~280，保持在首領附近安全輸出)
     preferredAffixes: ['targets', 'cooldown', 'damage'], // ✨ 技能升級詞綴偏好優先名單 (+目標, 冷卻縮減, 傷害提升 等)
     skillDeitySettings: {}, // 👑 國際版專屬：各職業核心技能神祇 (Skill Deity) 偏好順位名單
     autoPickCard: true,       // 自動升級選卡
     stealthCardPicker: false, // 🥷 隱藏選卡介面 (背景自動選擇技能/道具)
     autoResume: false,        // 自動解除暫停 (切分頁/ESC 自動繼續，預設關閉)
     backgroundMode: false,    // 🔄 允許縮小視窗與切換分頁 (背景持續運行 60 FPS，預設關閉)
-    autoLogin: false,          // 🔑 自動登入與選角色 (維修/斷線/重新整理自動進入遊戲大廳，預設關閉)
+    autoLogin: true,          // 🔑 自動登入與選角色 (維修/斷線/重新整理自動進入遊戲大廳並恢復掛機，預設開啟)
+    resumeOnReload: true,     // 🔄 重整/斷線後自動恢復掛機 (若重整前為啟動中，登入後自動繼續掛機)
     charSlot: 1,              // 👤 目標角色編號 (1~15，左上為1往右為2，換行接續)
     autoReloadOnLobbyIdle: false, // 🔄 卡在大廳 4 分鐘無動作自動重整網頁 (預設關閉，開啟需確認排隊風險)
     autoRestart: true,        // 結算畫面自動重開
@@ -1736,7 +2039,9 @@
     levelUpMode: 'instant',   // 升級方式: 'instant'(立即升級), 'accumulate'(累積升級)
     autoOpenBank: true,       // 累積模式下是否自動點擊開啟批次選卡 (按 B)
     bankTriggerMode: 'immediate', // 累積批次開啟排程: 'immediate'(即時), 'interval_30'(每30秒), 'interval_60'(每60秒)
-    auto2xSpeed: IS_HANS_SERVER, // ⚡ 台版 HANS 單人進場自動開啟 2 倍速 (預設依伺服器開啟)
+    departureMode: 'normal',   // 🎮 關卡模式 (國際版: 'normal' 正常 data-easy="0" / 'easy' 簡單 data-easy="1")
+    departureSpeed: 3,         // ⚡ 出發倍速 (國際版: 1/2/3 data-speed="1/2/3"；台版專屬戰鬥 2x)
+    auto2xSpeed: true,        // ⚡ 單人進場自動開啟最高倍速 (台版 2x / 國際版 3x，預設開啟)
     customDiffEnabled: false, // 是否自訂關卡難度 (出發確認時自動同步)
     difficulty: {
       count: 1.0,             // 敵人數量 (國際版 1.0~3.5 / 台版 HANS 1.0~20.0 即 100%~2000%)
@@ -1744,7 +2049,11 @@
       hp: 1.0,                // 敵人生命 (國際版 1.0~2.5 / 台版 HANS 1.0~20.0 即 100%~2000%)
       speed: 1.0,             // 敵人速度 (國際版 1.0~1.75 / 台版 HANS 1.0~20.0 即 100%~2000%)
       events: 1.0,            // 事件數量 (國際版 1.0~2.5 / 台版 HANS 1.0~20.0 即 100%~2000%)
-      tier: 1                 // 刷關等級 1~20 (台版 HANS 專屬，國際版無此欄)
+      tier: 1,                // 刷關等級 1~20 (台版 HANS 專屬，國際版無此欄)
+      bossUp: false,          // 👑 更強的首領 (國際版 T3 進階詞綴)
+      revenge: false,         // 💀 復仇 (國際版 T3 進階詞綴)
+      totem: false,           // 🗿 薩滿圖騰 (國際版 T3 進階詞綴)
+      caster: false           // 🔮 薩滿施法者 (國際版 T3 進階詞綴)
     },
     minimized: false,         // 控制台最小化
     stats: {
@@ -1780,8 +2089,13 @@
         merged.autoAcceptPartyCheck = merged.partyEnabled;
         merged.autoReParty = merged.partyEnabled;
 
-        // 預設不自動啟動：載入或重新整理時保持待命狀態，需由玩家手動點擊「▶️ 啟動運作」
-        merged.enabled = false;
+        // 掛機守護：若開啟自動恢復掛機且前次處於啟動狀態，則在重整或斷線重連後保持啟動
+        if (merged.resumeOnReload && merged._runningBeforeReload) {
+          merged.enabled = true;
+          console.log('[RO Controller] 🔄 偵測到網頁重整前處於掛機中，自動恢復為啟動狀態！');
+        } else {
+          merged.enabled = false;
+        }
 
         // 若舊版儲存了已移除的 keyword 策略，自動轉移至 rarity_first
         if (merged.cardStrategy === 'keyword') {
@@ -1809,10 +2123,30 @@
           const v = Number(merged.difficulty[k]);
           merged.difficulty[k] = (Number.isFinite(v) && v >= 1.0 && v <= maxDiffAllowed) ? v : 1.0;
         }
+        // 國際版 T3 進階挑戰詞綴防呆
+        for (const k of ['bossUp', 'revenge', 'totem', 'caster']) {
+          if (typeof merged.difficulty[k] !== 'boolean') {
+            merged.difficulty[k] = false;
+          }
+        }
 
         if (typeof merged.auto2xSpeed !== 'boolean') {
-          merged.auto2xSpeed = IS_HANS_SERVER;
+          merged.auto2xSpeed = true;
         }
+        if (typeof merged.autoFestival !== 'boolean') {
+          merged.autoFestival = false;
+        }
+        if (typeof merged.autoFestivalGacha !== 'boolean') {
+          merged.autoFestivalGacha = true;
+        }
+        if (typeof merged.festivalGachaSkipAnim !== 'boolean') {
+          merged.festivalGachaSkipAnim = true;
+        }
+        if (merged.departureMode !== 'normal' && merged.departureMode !== 'easy') {
+          merged.departureMode = 'normal';
+        }
+        const parsedSpeed = parseInt(merged.departureSpeed, 10);
+        merged.departureSpeed = (parsedSpeed >= 1 && parsedSpeed <= 3) ? parsedSpeed : 3;
         if (typeof merged.targetChapter !== 'number') {
           merged.targetChapter = 0;
         }
@@ -1830,11 +2164,14 @@
           }
         }
         isBackgroundModeActive = !!merged.backgroundMode;
-        if (typeof merged.autoLogin !== 'boolean' || !merged._autoLoginDefaultOffV2) {
-          if (!merged._autoLoginDefaultOffV2) {
-            merged.autoLogin = false;
-            merged._autoLoginDefaultOffV2 = true;
+        if (typeof merged.autoLogin !== 'boolean' || !merged._autoLoginDefaultOnV3) {
+          if (!merged._autoLoginDefaultOnV3) {
+            merged.autoLogin = true;
+            merged._autoLoginDefaultOnV3 = true;
           }
+        }
+        if (typeof merged.resumeOnReload !== 'boolean') {
+          merged.resumeOnReload = true;
         }
         merged.charSlot = Math.max(1, Math.min(15, parseInt(merged.charSlot, 10) || 1));
         if (typeof merged.autoReloadOnLobbyIdle !== 'boolean') {
@@ -2038,6 +2375,46 @@
   }
 
   const config = loadConfig();
+
+    // 取得該職業在遊戲中所有可選技能 (若為二轉進階職業，自動合併一轉基礎技能，且普攻去重置頂)
+  function getJobSkills(jobKey) {
+    const targetKey = jobKey || config.selectedJob || "swordsman";
+    const job = JOB_DATABASE[targetKey];
+    if (!job) return [];
+
+    // 若為一轉基礎職業或無 base 定義，直接返回自身 skills
+    if (!job.base || !JOB_DATABASE[job.base]) {
+      return [...(job.skills || [])];
+    }
+
+    // 若為二轉進階職業，整合一轉基礎職業技能
+    const baseJob = JOB_DATABASE[job.base];
+    const combined = [];
+    const seenNames = new Set();
+
+    // 1. 保證普通攻擊排在第 1 位
+    combined.push(BASIC_ATTACK_SKILL);
+    seenNames.add("普通攻擊");
+    seenNames.add("Basic Attack");
+
+    // 2. 加入當前二轉進階職業的技能 (排除重複普攻)
+    (job.skills || []).forEach(s => {
+      if (s.id !== "basic_attack" && !seenNames.has(s.name)) {
+        seenNames.add(s.name);
+        combined.push(s);
+      }
+    });
+
+    // 3. 加入一轉基礎職業的技能 (例如法師的火箭/冰箭/雷擊等)
+    (baseJob.skills || []).forEach(s => {
+      if (s.id !== "basic_attack" && !seenNames.has(s.name)) {
+        seenNames.add(s.name);
+        combined.push(s);
+      }
+    });
+
+    return combined;
+  }
 
   // 安全取得並規格化指定職業的技能配置 (確保 focus 與 banish 恆為 Array，防呆防爆)
   function getJobConfig(jobKey) {
@@ -2371,7 +2748,9 @@
     // 4. 劇情對話
     if (isVisible('story')) return 'STORY';
 
-    // 5. 燈籠節活動視窗
+    // 5. 燈籠節活動視窗 (支援 #festival 或 .fe-splash)
+    const feModalEl = document.querySelector('.fe-splash:not(.hidden)') || document.getElementById('festival');
+    if (feModalEl && !feModalEl.classList.contains('hidden') && feModalEl.offsetWidth > 0) return 'FESTIVAL_WINDOW';
     if (isVisible('festival')) return 'FESTIVAL_WINDOW';
 
     // 5.1 圖書館 (Wiki) 視窗
@@ -2463,7 +2842,7 @@
     if (!btn) return false;
     const text = (btn.textContent || '').toLowerCase();
     const title = (btn.title || '').toLowerCase();
-    
+
     // 排除放逐與重抽
     if (text.includes('banish') || text.includes('放逐') || text.includes('desterrar') || text.includes('banir') ||
         title.includes('banish') || title.includes('放逐') || title.includes('desterrar') || title.includes('banir') ||
@@ -2713,6 +3092,7 @@
    */
   function setControllerEnabled(enabled) {
     config.enabled = !!enabled;
+    config._runningBeforeReload = config.enabled;
     const toggleBtn = document.getElementById('ro-h-toggle-btn');
     if (toggleBtn) {
       toggleBtn.className = `ro-h-btn-main ${config.enabled ? 'ro-h-btn-stop' : 'ro-h-btn-start'}`;
@@ -2761,7 +3141,7 @@
         return true; // 保持連線等待，絕不可誤點 Cancelar 造成斷線回退！
       }
 
-      // 僅針對真正的維護、斷線、閒置或錯誤彈窗執行自動確認關閉
+      // 僅針對真正的維護、斷線、閒置或錯誤彈窗執行自動確認關閉 (涵蓋國際版英文、西班牙文、繁簡中文)
       const isOverSplash = dialog.classList.contains('over-splash');
       const isDisconnectOrMaint = isOverSplash ||
         dialogText.includes('mantenimiento') ||
@@ -2771,7 +3151,16 @@
         dialogText.includes('error') ||
         dialogText.includes('disconnected') ||
         dialogText.includes('maintenance') ||
-        dialogText.includes('timeout');
+        dialogText.includes('timeout') ||
+        dialogText.includes('session expired') ||
+        dialogText.includes('connection lost') ||
+        dialogText.includes('connection closed') ||
+        dialogText.includes('server restart') ||
+        dialogText.includes('reconnect') ||
+        dialogText.includes('reinicio') ||
+        dialogText.includes('斷線') ||
+        dialogText.includes('維護') ||
+        dialogText.includes('連線中斷');
 
       if (isDisconnectOrMaint) {
         if (now - lastLoginActionAt > 1500) {
@@ -3408,7 +3797,7 @@
 
   /**
    * 👥 組隊核心流程管理器 (Party Flow Manager) - 簡潔穩定求穩版
-   * 
+   *
    * 核心原則：
    * 1. 隊員 (Member)：
    *    - 在大廳一律原地待命等待隊長邀請，絕對不自行尋路進圖或開啟 NPC！
@@ -3545,6 +3934,82 @@
   }
   const handleAutoReParty = handlePartyFlow;
 
+  // ==========================================
+  // 🎰 燈籠節活動視窗自動轉扭蛋與動畫跳過 (Festival Auto Gacha)
+  // 優先點擊 x9 (data-n="9")，若無則點擊單抽 (data-n="1")，並自動點擊關閉結果視窗
+  // ==========================================
+  let lastGachaActionAt = 0;
+
+  function handleFestivalGacha() {
+    if (!config.autoFestivalGacha) return false;
+    const feModal = document.querySelector('.fe-splash') || document.getElementById('festival');
+    if (!feModal || feModal.classList.contains('hidden') || feModal.offsetWidth === 0) {
+      if (document.body.classList.contains('ro-skip-fe-anim')) {
+        document.body.classList.remove('ro-skip-fe-anim');
+      }
+      return false;
+    }
+
+    // 動態掛載/解除跳過動畫類名 (自動扭蛋開啟時一律同步極速跳過動畫)
+    const shouldSkipAnim = config.autoFestivalGacha && (config.festivalGachaSkipAnim !== false);
+    if (shouldSkipAnim && !document.body.classList.contains('ro-skip-fe-anim')) {
+      document.body.classList.add('ro-skip-fe-anim');
+    } else if (!shouldSkipAnim && document.body.classList.contains('ro-skip-fe-anim')) {
+      document.body.classList.remove('ro-skip-fe-anim');
+    }
+
+    const now = performance.now();
+
+    // 1. 若當前處於抽獎結果結算畫面 (#fe-reveal 或 .fe-reveal)，自動點擊關閉
+    const feReveal = document.getElementById('fe-reveal') || feModal.querySelector('.fe-reveal');
+    if (feReveal && !feReveal.classList.contains('hidden') && feReveal.offsetWidth > 0) {
+      if (now - lastGachaActionAt > 150) {
+        lastGachaActionAt = now;
+        updateStatus('🎰 燈籠節扭蛋開箱完成，關閉展示...');
+        feReveal.click();
+        const tapEl = feReveal.querySelector('.fe-tap');
+        if (tapEl) tapEl.click();
+        return true;
+      }
+      return true;
+    }
+
+    // 2. 檢查是否有切換到「扭蛋」分頁 (data-fe="gacha")
+    const gachaTabBtn = feModal.querySelector('button[data-fe="gacha"]');
+    if (gachaTabBtn && !gachaTabBtn.classList.contains('active')) {
+      if (now - lastGachaActionAt > 300) {
+        lastGachaActionAt = now;
+        updateStatus('🏮 切換至燈籠節【扭蛋】分頁...');
+        gachaTabBtn.click();
+        return true;
+      }
+      return true;
+    }
+
+    // 3. 掃描所有扭蛋球按鈕 (.gc-ball-btns button)
+    // 依順序掃描：節慶扭蛋、白素貞扭蛋、蛇王扭蛋
+    // 3. 掃描所有可用扭蛋球按鈕 (.gc-ball-btns button 或 button[data-open])
+    // 依順序掃描：節慶扭蛋、白素貞扭蛋、蛇王扭蛋
+    const allBtns = Array.from(feModal.querySelectorAll('.gc-ball-btns button, button[data-open]')).filter(btn => !btn.disabled && !btn.classList.contains('hidden') && btn.offsetWidth > 0);
+    if (allBtns.length === 0) return false;
+
+    // 優先策略：有 x9 (data-n="9") 就點 x9，沒有則點單個 (data-n="1")
+    const btnX9 = allBtns.find(btn => btn.getAttribute('data-n') === '9');
+    const targetBtn = btnX9 || allBtns.find(btn => btn.getAttribute('data-n') === '1') || allBtns[0];
+
+    if (targetBtn && (now - lastGachaActionAt > 200)) {
+      lastGachaActionAt = now;
+      const ballContainer = targetBtn.closest('.gc-ball');
+      const ballName = ballContainer?.querySelector('b')?.textContent?.trim() || '扭蛋';
+      const drawCount = targetBtn.getAttribute('data-n') || '1';
+      updateStatus(`🎰 自動抽取 [${ballName}] ×${drawCount}...`);
+      targetBtn.click();
+      return true;
+    }
+
+    return false;
+  }
+
   function handleEnterMap() {
     if (!config.autoEnterMap) return;
     // 隊員模式下絕對不主動進入地圖 (原地等待隊長帶隊出發)
@@ -3598,10 +4063,24 @@
           return;
         }
       }
-    }
-
-    // 1. 燈籠節專屬活動視窗 (Festival Window)
+    }    // 1. 燈籠節專屬活動視窗 (Festival Window)
     if (state === 'FESTIVAL_WINDOW') {
+      // 🎰 若開啟自動抽扭蛋，優先自動執行轉扭蛋流程；若有抽蛋動作或動畫展示中，嚴禁進入副本
+      if (handleFestivalGacha()) {
+        return;
+      }
+      // 防競爭衝突：若開啟自動扭蛋且目前還有扭蛋可抽或正在展示結果，絕對不點擊開始遊戲
+      if (config.autoFestivalGacha) {
+        const feModal = document.querySelector('.fe-splash:not(.hidden)') || document.querySelector('.fe-splash') || document.getElementById('festival');
+        if (feModal) {
+          const feReveal = document.getElementById('fe-reveal') || feModal.querySelector('.fe-reveal');
+          const isRevealing = feReveal && !feReveal.classList.contains('hidden') && feReveal.offsetWidth > 0;
+          const availableGachaBtns = Array.from(feModal.querySelectorAll('.gc-ball-btns button, button[data-open]')).filter(btn => !btn.disabled && !btn.classList.contains('hidden') && btn.offsetWidth > 0);
+          if (isRevealing || availableGachaBtns.length > 0) {
+            return;
+          }
+        }
+      }
       if (config.partyEnabled || config.autoReParty) {
         const partyStatus = checkPartyReadiness();
         if (partyStatus.inParty && partyStatus.isLeader && !partyStatus.ready) {
@@ -3661,7 +4140,7 @@
         const lapTabsContainer = document.getElementById('lap-tabs');
         if (lapTabsContainer) {
           const allLapButtons = Array.from(lapTabsContainer.querySelectorAll('button[data-laptab]'));
-          
+
           // 動態將遊戲畫面出現的新周目同步進輔助面板選項
           const lapSel = document.getElementById('ro-h-lap');
           if (lapSel) {
@@ -3723,6 +4202,9 @@
               byalan: ['byalan', 'izlude', '柏亞蘭', '柏伊亞嵐'],
               payon: ['bosque de payon', 'payon forest', '斐揚森林'],
               payon_cave: ['cueva de payon', 'payon cave', '斐揚洞穴', 'payon'],
+              geffen: ['geffen', 'campos de geffen', 'geffen fields', '吉芬原野', '吉芬'],
+              goblin_camp: ['goblin_camp', 'campamento goblin', 'goblin camp', '哥布靈營地', '哥布林營地'],
+              goblin_throne: ['goblin_throne', 'trono goblin', 'goblin throne', '哥布靈王座', '哥布林王座'],
               prt_castle: ['castillo', 'castle', '城堡', '普隆德拉城'],
               orcs: ['orcs', 'orca', '獸人', 'aldea orca'],
               pyramid: ['pyramid', 'pirámides', 'morroc', '金字塔', '夢羅克'],
@@ -3881,7 +4363,15 @@
           });
         if (acceptBtn) {
           updateStatus('📜 偵測到章節結尾「未完待續」劇情彈窗，自動點擊「接受」...');
-          showToast('📜 自動接受章節通關劇情...', 2000);
+          showToast('📜 自動接受章節通關劇情 (通關成功 +1)...', 2000);
+          // 🏆 關鍵：章節終點通關直接結算為勝利，杜絕回到大廳被誤扣為中斷！
+          if (isCurrentRunActive) {
+            isCurrentRunActive = false;
+            config.stats.victories = (config.stats.victories || 0) + 1;
+            saveConfig();
+            updateUIStats();
+            console.log('[RO Controller] 🎉 章節劇情彈窗判定：通關成功 (未完待續)，累計通關次數: ' + config.stats.victories);
+          }
           acceptBtn.click();
           return;
         }
@@ -3894,8 +4384,8 @@
       if (IS_HANS_SERVER) {
         const dialogTitle = (dialog.querySelector('#npc-title')?.textContent || dialog.querySelector('.npc-title')?.textContent || '').trim();
         const dialogText = (dialog.textContent || '').toLowerCase();
-        const isHighDiffWarn = dialogTitle.includes('高難度提醒') || 
-                               dialogTitle.includes('High difficulty') || 
+        const isHighDiffWarn = dialogTitle.includes('高難度提醒') ||
+                               dialogTitle.includes('High difficulty') ||
                                dialogTitle.includes('Dificultad alta') ||
                                dialogText.includes('此難度可能造成') ||
                                dialogText.includes('高難度提醒') ||
@@ -3946,7 +4436,23 @@
         return;
       }
 
-      // 1. 升級方式切換: data-bank="0" (立即升級) vs data-bank="1" (累積升級)
+      // 1. 模式切換: data-easy="0" (正常) vs data-easy="1" (簡單)
+      const targetEasyVal = config.departureMode === 'easy' ? '1' : '0';
+      const easyBtn = document.querySelector(`#npc-dialog [data-easy="${targetEasyVal}"]`) ||
+                      document.querySelector(`[data-easy="${targetEasyVal}"]`);
+      if (easyBtn && !easyBtn.classList.contains('active')) {
+        easyBtn.click();
+      }
+
+      // 1.1 進場倍速切換: data-speed="1" / "2" / "3" (預設 x3)
+      const targetSpeedVal = String(config.departureSpeed || 3);
+      const speedBtn = document.querySelector(`#npc-dialog [data-speed="${targetSpeedVal}"]`) ||
+                       document.querySelector(`[data-speed="${targetSpeedVal}"]`);
+      if (speedBtn && !speedBtn.classList.contains('active')) {
+        speedBtn.click();
+      }
+
+      // 1.2 升級方式切換: data-bank="0" (立即升級) vs data-bank="1" (累積升級)
       const targetBankVal = config.levelUpMode === 'accumulate' ? '1' : '0';
       const bankBtn = document.querySelector(`#npc-dialog [data-bank="${targetBankVal}"]`) ||
                       document.querySelector(`[data-bank="${targetBankVal}"]`);
@@ -3954,7 +4460,7 @@
         bankBtn.click();
       }
 
-      // 2. 自訂難度拖曳同步 (若開啟自訂難度)
+      // 2. 自訂難度拖曳同步與進階挑戰詞綴 (若開啟自訂難度)
       if (config.customDiffEnabled && config.difficulty) {
         // 國際版: count/damage/hp/speed/events；台版 HANS 額外多 tier (刷關等級)
         const diffKeys = IS_HANS_SERVER
@@ -3967,6 +4473,22 @@
             if (inputEl.value !== targetVal) {
               inputEl.value = targetVal;
               inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
+        }
+
+        // 國際版 T3 進階挑戰詞綴 (更強首領、復仇、薩滿圖騰、薩滿施法者)
+        if (!IS_HANS_SERVER) {
+          const t3Keys = ['bossUp', 'revenge', 'totem', 'caster'];
+          for (const key of t3Keys) {
+            const cbEl = document.querySelector(`#npc-text .diff input[data-t3="${key}"]`);
+            if (cbEl && !cbEl.disabled) {
+              const shouldCheck = !!config.difficulty[key];
+              if (cbEl.checked !== shouldCheck) {
+                cbEl.checked = shouldCheck;
+                cbEl.dispatchEvent(new Event('change', { bubbles: true }));
+                cbEl.dispatchEvent(new Event('input', { bubbles: true }));
+              }
             }
           }
         }
@@ -4151,18 +4673,54 @@
     }
   }
 
+  // 🛡️ 判斷使用者當前是否正在與助手懸浮面板或設定彈窗互動 (懸停、聚焦、下拉選單展開等)
+  function isUserInteractingWithHelper() {
+    try {
+      const activeEl = document.activeElement;
+      // 1. 若當前焦點位於 select、input 或任意助手元件內部，代表使用者正在輸入或選取
+      if (activeEl && (activeEl.tagName === 'SELECT' || activeEl.tagName === 'INPUT' || activeEl.closest('#ro-helper-panel, [id^="ro-helper-"]'))) {
+        return true;
+      }
+      // 2. 檢查懸浮面板與各彈窗是否處於 hover 或 focus-within 狀態
+      const helperRoots = document.querySelectorAll('#ro-helper-panel, [id^="ro-helper-"]');
+      for (const el of helperRoots) {
+        if (!el || el.style.display === 'none') continue;
+        if (el.matches(':hover') || el.matches(':focus-within')) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
   // 自動偵測遊戲內當前職業
   function detectPlayerJob() {
     const hudSmall = document.querySelector('#hud-name small')?.textContent?.toLowerCase() || '';
     if (!hudSmall) return;
     const jobKeyMap = {
-      '劍士': 'swordsman', 'espadachín': 'swordsman', 'swordsman': 'swordsman', 'knight': 'swordsman', 'caballero': 'swordsman', 'crusader': 'swordsman', 'cruzado': 'swordsman', '騎士': 'swordsman', '十字軍': 'swordsman',
-      '法師': 'mage', '魔法師': 'mage', 'mago': 'mage', 'mage': 'mage', 'wizard': 'mage', 'sage': 'mage', 'sabio': 'mage', '超魔導': 'mage', '智者': 'mage',
-      '弓箭手': 'archer', 'arquero': 'archer', 'archer': 'archer', 'hunter': 'archer', 'cazador': 'archer', 'bard': 'archer', 'dancer': 'archer', '獵人': 'archer', '吟遊': 'archer', '舞者': 'archer',
-      '服事': 'acolyte', 'acólito': 'acolyte', 'acolyte': 'acolyte', 'priest': 'acolyte', 'sacerdote': 'acolyte', 'monk': 'acolyte', 'monje': 'acolyte', '祭司': 'acolyte', '武僧': 'acolyte',
-      '盜賊': 'thief', 'ladrón': 'thief', 'thief': 'thief', 'assassin': 'thief', 'asesino': 'thief', 'rogue': 'thief', 'pícaro': 'thief', '刺客': 'thief', '流氓': 'thief',
-      '商人': 'merchant', 'mercader': 'merchant', 'merchant': 'merchant', 'blacksmith': 'merchant', 'herrero': 'merchant', 'alchemist': 'merchant', 'alquimista': 'merchant', '鐵匠': 'merchant', '鍊金': 'merchant',
-      '跆拳': 'taekwon', 'taekwon': 'taekwon', 'star_gladiator': 'taekwon', 'soul_linker': 'taekwon',
+      // 優先比對二轉進階職業 (長詞與二轉關鍵字優先，避免被基礎職業誤攔截)
+      '騎士': 'knight', 'knight': 'knight', 'caballero': 'knight',
+      '十字軍': 'crusader', 'crusader': 'crusader', 'cruzado': 'crusader',
+      '巫師': 'wizard', 'wizard': 'wizard', '超魔導': 'wizard',
+      '賢者': 'sage', 'sage': 'sage', 'sabio': 'sage', '智者': 'sage',
+      '獵人': 'hunter', 'hunter': 'hunter', 'cazador': 'hunter',
+      '吟遊': 'bard', 'bard': 'bard', '舞者': 'bard', '舞孃': 'bard', 'dancer': 'bard',
+      '祭司': 'priest', 'priest': 'priest', 'sacerdote': 'priest', '牧師': 'priest',
+      '武僧': 'monk', 'monk': 'monk', 'monje': 'monk', '武道家': 'monk',
+      '刺客': 'assassin', 'assassin': 'assassin', 'asesino': 'assassin',
+      '流氓': 'rogue', 'rogue': 'rogue', 'pícaro': 'rogue',
+      '鐵匠': 'blacksmith', 'blacksmith': 'blacksmith', 'herrero': 'blacksmith',
+      '鍊金': 'alchemist', 'alchemist': 'alchemist', 'alquimista': 'alchemist',
+      '拳聖': 'star_gladiator', 'star_gladiator': 'star_gladiator',
+      '悟靈士': 'soul_linker', 'soul_linker': 'soul_linker',
+      // 一轉基礎職業
+      '劍士': 'swordsman', 'espadachín': 'swordsman', 'swordsman': 'swordsman',
+      '法師': 'mage', '魔法師': 'mage', 'mago': 'mage', 'mage': 'mage',
+      '弓箭手': 'archer', 'arquero': 'archer', 'archer': 'archer',
+      '服事': 'acolyte', 'acólito': 'acolyte', 'acolyte': 'acolyte',
+      '盜賊': 'thief', 'ladrón': 'thief', 'thief': 'thief',
+      '商人': 'merchant', 'mercader': 'merchant', 'merchant': 'merchant',
+      '跆拳': 'taekwon', 'taekwon': 'taekwon',
       '忍者': 'ninja', 'ninja': 'ninja',
       '槍手': 'gunslinger', '神槍手': 'gunslinger', 'gunslinger': 'gunslinger'
     };
@@ -4170,10 +4728,16 @@
       if (hudSmall.includes(k)) {
         if (config.selectedJob !== v) {
           config.selectedJob = v;
-          const jobSel = document.getElementById('ro-h-job');
-          if (jobSel) jobSel.value = v;
+          const jobCurrTitle = document.getElementById('ro-h-job-curr-title');
+          if (jobCurrTitle) {
+            const jInfo = JOB_DATABASE[v];
+            jobCurrTitle.textContent = `${jInfo?.icon || '🎭'} ${jInfo?.name || v}`;
+          }
           saveConfig();
-          renderJobSkills();
+          // 若使用者當前正在與控制面板或下拉選單互動 (activeElement 在 panel 內或 hover/focus)，避免強制調用 renderJobSkills 重構 DOM 打斷下拉選單
+          if (!isUserInteractingWithHelper()) {
+            renderJobSkills();
+          }
         }
         break;
       }
@@ -4362,7 +4926,7 @@
     for (const rawSkill of skillList) {
       const s = (rawSkill || '').toLowerCase().trim();
       if (!s) continue;
-      
+
       // 特殊處理：普通攻擊 / 普攻別名比對 (精準識別「攻擊：雙手長矛」、「攻擊：屬性附加」等武器/普攻升級)
       if (s === '普通攻擊' || s === '普攻' || s === '普攻流' || s === '基本攻擊' ||
           s === 'basic attack' || s === 'normal attack' || s === '攻擊' || s === 'attack' || s === 'ataque') {
@@ -4381,6 +4945,41 @@
 
       // 常見技能別名對照表 (中/英/西)
       const aliasMap = {
+        // 官方圖書館最新命名與舊稱雙向別名相容
+        '箭矢暴雨': ['箭矢暴雨', '連環箭雨', 'arrow rain', 'tormenta de flechas'],
+        '連環箭雨': ['箭矢暴雨', '連環箭雨', 'arrow rain', 'tormenta de flechas'],
+        '撤退': ['撤退', '後退迴避', 'attention retrait', 'retreat', 'retirada'],
+        '後退迴避': ['撤退', '後退迴避', 'attention retrait', 'retreat', 'retirada'],
+        '奧術射擊': ['奧術射擊', '秘法射擊', 'arcane shot', 'disparo arcano'],
+        '秘法射擊': ['奧術射擊', '秘法射擊', 'arcane shot', 'disparo arcano'],
+        '火焰箭': ['火焰箭', '火箭', 'fire arrow', 'flecha de fuego'],
+        '天使之光': ['天使之光', '十字架神罰', '驅魔', 'signum crucis', 'signum', 'crucis'],
+        '十字架神罰': ['天使之光', '十字架神罰', '驅魔', 'signum crucis', 'signum', 'crucis'],
+        '神聖重擊': ['神聖重擊', '聖光重擊', 'holy smite', 'holy strike', 'golpe sagrado', 'macemastery'],
+        '聖光重擊': ['神聖重擊', '聖光重擊', 'holy smite', 'holy strike', 'golpe sagrado', 'macemastery'],
+        '噴砂': ['噴砂', '噴沙', 'sand attack', 'ataque de arena'],
+        '噴沙': ['噴砂', '噴沙', 'sand attack', 'ataque de arena'],
+        '毒藥瓶': ['毒藥瓶', '毒霧爆彈', 'poison bomb', 'bomba de veneno'],
+        '毒霧爆彈': ['毒藥瓶', '毒霧爆彈', 'poison bomb', 'bomba de veneno'],
+        '飛刀扇': ['飛刀扇', '飛刀陣', 'fan of knives', 'abanico de cuchillos'],
+        '飛刀陣': ['飛刀扇', '飛刀陣', 'fan of knives', 'abanico de cuchillos'],
+        '露天商店': ['露天商店', '手推車折價', 'vending', 'tienda ambulante'],
+        '手推車折價': ['露天商店', '手推車折價', 'vending', 'tienda ambulante'],
+        '負重量上升': ['負重量上升', '增加重量限制', 'enlarge weight', 'aumento de peso'],
+        '增加重量限制': ['負重量上升', '增加重量限制', 'enlarge weight', 'aumento de peso'],
+        '聖錘 十字星': ['聖錘 十字星', '聖錘十字星', '聖十字審判', 'grand cross', 'grande cruz'],
+        '聖錘十字星': ['聖錘 十字星', '聖錘十字星', '聖十字審判', 'grand cross', 'grande cruz'],
+        '聖十字審判': ['聖錘 十字星', '聖錘十字星', '聖十字審判', 'grand cross', 'grande cruz'],
+        '聖母之祈福': ['聖母之祈福', '聖之祈福', 'benedictio', 'bendición sagrada'],
+        '聖之祈福': ['聖母之祈福', '聖之祈福', 'benedictio', 'bendición sagrada'],
+        '脅持': ['脅持', '恐嚇', 'intimidate', 'intimidación'],
+        '恐嚇': ['脅持', '恐嚇', 'intimidate', 'intimidación'],
+        '旋風斧': ['旋風斧', '戰斧颶風', 'axe tornado', 'tornado de hacha'],
+        '戰斧颶風': ['旋風斧', '戰斧颶風', 'axe tornado', 'tornado de hacha'],
+        '回力斧': ['回力斧', '迴旋斧', 'axe boomerang', 'hacha bumerán'],
+        '迴旋斧': ['回力斧', '迴旋斧', 'axe boomerang', 'hacha bumerán'],
+        '衝擊震地': ['衝擊震地', '衝擊撼動', 'rush quake', 'impacto telúrico'],
+        '衝擊撼動': ['衝擊震地', '衝擊撼動', 'rush quake', 'impacto telúrico'],
         '火箭': ['火箭', '火箭術', 'fire bolt', 'firebolt', 'lanza de fuego'],
         '火箭術': ['火箭', '火箭術', 'fire bolt', 'firebolt', 'lanza de fuego'],
         '冰箭': ['冰箭', '冰箭術', 'cold bolt', 'coldbolt', 'lanza de hielo', '水箭', '水箭術'],
@@ -4399,6 +4998,42 @@
         '怒爆': ['怒爆', 'magnum break', 'magnum'],
         '治癒': ['治癒', '治癒術', 'heal', 'curación', 'curacion'],
         '治癒術': ['治癒', '治癒術', 'heal', 'curación', 'curacion'],
+        '天使之淚': ['天使之淚', '製造聖水', '聖水', 'aqua benedicta', 'agua bendita', 'aqua'],
+        '製造聖水': ['天使之淚', '製造聖水', '聖水', 'aqua benedicta', 'agua bendita', 'aqua'],
+        '聖水': ['天使之淚', '製造聖水', '聖水', 'aqua benedicta', 'agua bendita', 'aqua'],
+        // 二轉技能別名對照 (台版 HANS / 國際版 / 原文)
+        '光耀之堂': ['光耀之堂', 'sanctuary', 'santuario'],
+        '暗之障壁': ['暗之障壁', 'safety wall', 'muro de seguridad', '暗壁'],
+        '聖之祈福': ['聖之祈福', 'benedictio', 'bendición sagrada'],
+        '十字驅魔攻擊': ['十字驅魔攻擊', '十字驅魔', 'magnus exorcismus', 'magnus'],
+        '神威祈福': ['神威祈福', 'impositio manus', 'impositio'],
+        '聖母之頌歌': ['聖母之頌歌', '聖母之歌', 'magnificat'],
+        '阿修羅霸凰拳': ['阿修羅霸凰拳', '阿修羅', 'asura strike', 'golpe asura'],
+        '連環全身掌': ['連環全身掌', 'chain combo', 'combo en cadena'],
+        '猛龍誇強': ['猛龍誇強', 'combo finish', 'remate'],
+        '音速投擲': ['音速投擲', 'sonic blow', 'golpe sonico'],
+        '無影之牙': ['無影之牙', 'grimtooth'],
+        '暴風雪': ['暴風雪', 'storm gust', 'ráfaga de tormenta'],
+        '隕石術': ['隕石術', 'meteor storm', 'tormenta de meteoros'],
+        '怒雷強擊': ['怒雷強擊', 'lord of vermilion', 'señor del bermellón'],
+        '雷鳴術': ['雷鳴術', 'jupitel thunder', 'trueno de júpiter'],
+        '霜凍之術': ['霜凍之術', 'frost nova', 'nova de escarcha'],
+        '火柱攻擊': ['火柱攻擊', 'fire pillar', 'pilar de fuego'],
+        '地震術': ['地震術', 'earth spike', 'pico de tierra'],
+        '崩裂術': ['崩裂術', 'heavens drive', "heaven's drive", 'heavens drive'],
+        '自動念咒': ['自動念咒', 'hindsight', 'autospell'],
+        '隨機技能': ['隨機技能', 'abracadabra'],
+        '騎乘攻擊': ['騎乘攻擊', 'brandish spear', 'barrido de lanza'],
+        '衝鋒攻擊': ['衝鋒攻擊', 'charge attack', 'ataque a la carga'],
+        '連刺攻擊': ['連刺攻擊', 'pierce'],
+        '投擲長矛攻擊': ['投擲長矛攻擊', 'spear boomerang', 'lanza bumerán'],
+        '怪物互擊': ['怪物互擊', 'bowling bash', 'derribo en cadena'],
+        '聖十字攻擊': ['聖十字攻擊', 'holy cross', 'cruz sagrada'],
+        '聖十字審判': ['聖十字審判', 'grand cross', 'grande cruz'],
+        '戰斧颶風': ['戰斧颶風', 'axe tornado', 'tornado de hacha'],
+        '無視體型攻擊': ['無視體型攻擊', 'weapon perfection', 'arma perfecta'],
+        '奧義箭亂舞': ['奧義箭亂舞', 'arrow vulcan', 'vulcano de flechas'],
+        '戰鼓震天': ['戰鼓震天', 'a drum on the battlefield', 'tambor en el campo de batalla'],
         '霸體': ['霸體', 'endure'],
         '心靈爆破': ['心靈爆破', 'napalm beat', 'napalm'],
         '聖靈召喚': ['聖靈召喚', 'soul strike', 'soulstrike'],
@@ -4563,6 +5198,52 @@
    * 判定一張卡片是否為專注目標 (Focus Target)
    * 具備克隆身分防護：克隆自雷擊術/火箭術的冰箭卡，若原始技能命中專注，100% 視為專注目標！
    */
+  /**
+   * 判定技能卡片類型歸類 (根據 7 大核心情境)：
+   * - 'preferred' (優先): 位於玩家勾選的優先名單中 (含克隆/普攻命中)
+   * - 'excluded' (不選): 位於不選名單中、未優先的普攻、或滿槽時的新技能
+   * - 'normal' (正常): 既不是優先也不是不選的一般技能 (未滿槽時的新技能亦屬正常)
+   */
+  function getSkillCardCategory(card, focusList, banishList, slotsFull = true) {
+    if (!card) return 'normal';
+    const cardText = (card.textContent || '').toLowerCase();
+    const cardName = card.querySelector('.pk-name')?.textContent?.trim() || '';
+
+    // 1. 優先 (Preferred)
+    if (isCardFocusTarget(card, focusList, banishList)) {
+      return 'preferred';
+    }
+
+    // 神祇絕對不歸類為不選
+    if (cardText.includes('deity') || cardText.includes('神祇')) {
+      return 'normal';
+    }
+
+    // 2. 不選 (Excluded)
+    // A. 未勾選為優先的普通攻擊卡
+    if (isBasicAttackCard(cardText, cardName, card)) {
+      return 'excluded';
+    }
+
+    // B. 明確在不選名單 (banishList) 中的技能 (包含克隆的原生技能)
+    const idInfo = getCardSkillIdentity(card);
+    const inBanishList = idInfo.isColdClone
+      ? isSkillMatched(banishList, '', idInfo.originalSkill, null)
+      : isSkillMatched(banishList, cardText, cardName, card);
+    if (inBanishList) {
+      return 'excluded';
+    }
+
+    // C. 滿槽時出現的新技能 (已有 4 槽，無法再選新技能) 視為不選
+    const hasRibbon = !!card.querySelector('.pk-ribbon');
+    if (hasRibbon && slotsFull) {
+      return 'excluded';
+    }
+
+    // 3. 正常 (Normal)
+    return 'normal';
+  }
+
   function isCardFocusTarget(card, focusList, banishList) {
     if (!focusList || focusList.length === 0) return false;
     const cardText = (card.textContent || '').toLowerCase();
@@ -5123,9 +5804,6 @@
     const curJobCfg = getJobConfig(config.selectedJob);
     const curFocusList = curJobCfg.focus || [];
     const curBanishList = curJobCfg.banish || [];
-    const hasFocus = curFocusList.length > 0;
-    const rarityFirst = !!config.prioritizeRarity;
-    const fillSlotsFirst = !!config.banishOnlyWhenSlotsFull;
 
     let maxScore = -Infinity;
     let bestIdx = 0;
@@ -5134,62 +5812,40 @@
       const text = (card.textContent || '').toLowerCase();
       const name = card.querySelector('.pk-name')?.textContent?.trim() || '';
       const rarity = getCardRarity(card);
-      const isFocus = isCardFocusTarget(card, curFocusList, curBanishList);
-      const isBanish = isCardBanishTarget(card, curFocusList, curBanishList);
-      const isBasicAttack = isBasicAttackCard(text, name, card);
-      const hasRibbon = !!card.querySelector('.pk-ribbon');
-      const affixScore = getCardAffixScore(text, name);
+      const category = getSkillCardCategory(card, curFocusList, curBanishList, slotsFull);
+      const affixScore = getCardAffixScore(text, name); // 0 ~ 800
+
+      // 情境 7：針對同定義技能（例如同為優先或同為正常），先比級別（品質），同級別再比詞綴偏好
+      // 1 級別差 = 10,000 分，遠大於詞綴加權 (最高 800 分)，精準保證品質優先，同品質比詞綴！
+      const subScore = rarity * 10000 + affixScore;
 
       let score = 0;
 
-      if (isFocus) {
-        // 🎯 專注目標：壓倒性最高階層 (10,000,000 分)，不管出現什麼都優先選這幾招！
-        const baseFocus = 10000000;
-        if (rarityFirst) {
-          // 當級別優先開啟時：品質 (傳奇>史詩>稀有>優良>普通) 為第一順位，詞綴偏好為第二順位
-          score = baseFocus + rarity * 100000 + affixScore;
+      if (!slotsFull) {
+        // ==========================================
+        // 【狀況 A】：技能槽未選滿 (槽位 < 4) ➔ 情境 2
+        // 核心方針：先鋪滿技能槽！
+        // 出現優先與正常時，先選正常技能開槽；剔除不選；同定義比級別再比詞綴
+        // ==========================================
+        if (category === 'normal') {
+          score = 10000000 + subScore; // 正常技能最優先 (10,000,000 分階層)
+        } else if (category === 'preferred') {
+          score = 5000000 + subScore;  // 優先技能次之 (5,000,000 分階層)
         } else {
-          // 當級別優先關閉時：詞綴偏好為第一順位，品質為第二順位
-          score = baseFocus + affixScore * 1000 + rarity * 100;
-        }
-      } else if (isBanish) {
-        // 🚫 放逐名單中的技能：最底層負分 (-10,000,000 分)
-        score = -10000000 + rarity * 10;
-      } else if (hasRibbon && !fillSlotsFirst) {
-        // 🚫 未開啟優先填滿技能時的新技能 (如法師三導管外的第 4 招)：絕對不選！(-5,000,000 分)
-        score = -5000000 + rarity * 10;
-      } else if (isBasicAttack && !isFocus) {
-        // ⚪ 未專注的普通攻擊：負分 (-2,000,000 分)
-        score = -2000000 + rarity * 10;
-      } else if (hasRibbon && fillSlotsFirst && !slotsFull) {
-        // 🔒 開啟優先填滿技能且 4 格技能槽尚未填滿：
-        // 新技能是填滿槽位的關鍵選擇！給予高優先正分 (500,000 分)，大幅優先於非專注升級 (-10,000 分)
-        // 使用者規則：「如果是兩個普通技能搭配一個傳奇技能（不是火箭、冰箭、雷擊）也不准選擇」
-        // 因此傳奇非專注新技能不給予品質加成，防止誤選非專注傳奇！
-        if (rarity >= 4) {
-          score = 450000 + affixScore;
-        } else {
-          score = 500000 + (rarityFirst ? rarity * 100 : 0) + affixScore;
-        }
-      } else if (hasFocus) {
-        // ⚠️ 玩家有設定專注技能，但這張卡「不是專注技能」！
-        // 使用者要求：「如果是兩個普通技能搭配一個傳奇技能（不是火箭、冰箭、雷擊）也不准選擇」
-        if (hasRibbon) {
-          score = -5000000 + rarity * 10;
-        } else {
-          score = -10000 + (rarityFirst ? rarity * 100 : 0) + affixScore;
+          score = -10000000 + rarity * 10; // 不選技能墊底 (-10,000,000 分)
         }
       } else {
-        // 玩家完全未勾選任何專注技能時的正常選卡：
-        if (hasRibbon && fillSlotsFirst && !slotsFull) {
-          score = 500000 + (rarityFirst ? rarity * 1000 : 0) + affixScore;
-        } else if (rarityFirst) {
-          score = 10000 + rarity * 10000 + affixScore;
+        // ==========================================
+        // 【狀況 B】：技能槽已選滿 (槽位 = 4) ➔ 情境 3 & 4
+        // 核心方針：全力追核心優先，無視級別！
+        // 出現優先必選優先 (普通優先 > 傳奇正常)；無優先時選最優正常；剔除不選
+        // ==========================================
+        if (category === 'preferred') {
+          score = 10000000 + subScore; // 優先技能壓倒性第一 (10,000,000 分階層，普通優先 10,000,000 > 傳奇正常 1,040,000)
+        } else if (category === 'normal') {
+          score = 1000000 + subScore;  // 無優先時選擇正常技能 (1,000,000 分階層)
         } else {
-          score = 10000 + affixScore * 100 + rarity * 10;
-        }
-        if (hasRibbon && !fillSlotsFirst && slotsFull) {
-          score = -5000000;
+          score = -10000000 + rarity * 10; // 不選技能墊底 (-10,000,000 分)
         }
       }
 
@@ -5322,16 +5978,19 @@
 
       const pickerTitle = (document.getElementById('pk-title')?.textContent || '').toLowerCase();
       const pickerSub = (document.getElementById('pk-sub')?.textContent || '').toLowerCase();
-      const isSkillDeityPicker = pickerTitle.includes('elige tu deity') || 
-                                 pickerTitle.includes('choose your deity') || 
-                                 pickerTitle.includes('選擇你的神祇') || 
-                                 pickerTitle.includes('選擇神祇') || 
-                                 pickerSub.includes('solo una: sube un rango') || 
-                                 pickerSub.includes('sube un rango cada') || 
+      const isSkillDeityPicker = pickerTitle.includes('elige tu deity') ||
+                                 pickerTitle.includes('choose your deity') ||
+                                 pickerTitle.includes('選擇你的神祇') ||
+                                 pickerTitle.includes('選擇神祇') ||
+                                 pickerTitle.includes('deity') ||
+                                 pickerSub.includes('solo una: sube un rango') ||
+                                 pickerSub.includes('sube un rango cada') ||
+                                 pickerSub.includes('rank') ||
                                  cards.some(c => {
                                    const b = (c.querySelector('.pk-badge')?.textContent || '').toLowerCase();
                                    const n = (c.querySelector('.pk-name')?.textContent || '').toLowerCase();
-                                   return (b.includes('deity') || b.includes('神祇')) && (n.includes('deity') || n.includes('神祇'));
+                                   const t = (c.textContent || '').toLowerCase();
+                                   return b.includes('deity') || b.includes('神祇') || n.includes('deity') || n.includes('神祇') || t.includes('deity');
                                  });
 
       // 👑 國際版專屬：技能神祇加冕 (Skill Deity Selection at Lv 20)
@@ -5342,14 +6001,35 @@
 
         for (const prefSkill of curJobDeityPref) {
           const normPref = normalizeTextForMatch(prefSkill);
+          const isBasicAttackPref = prefSkill === '普通攻擊' || prefSkill === '攻擊' || normPref === 'basicattack' || normPref === 'attack' || normPref === 'ataque';
+
           for (let i = 0; i < cards.length; i++) {
             const card = cards[i];
-            const cardName = normalizeTextForMatch(card.querySelector('.pk-name')?.textContent || '');
-            const cardText = normalizeTextForMatch(card.textContent || '');
-            if (cardName.includes(normPref) || cardText.includes(normPref)) {
-              chosenDeityCard = card;
-              chosenDeityIdx = i;
-              break;
+            const rawName = card.querySelector('.pk-name')?.textContent || '';
+            const rawText = card.textContent || '';
+            const normName = normalizeTextForMatch(rawName);
+            const normText = normalizeTextForMatch(rawText);
+
+            // 若偏好為普通攻擊，進行全維度普攻特徵匹配 (包含 攻擊：武器 Deity、Attack/Ataque 等)
+            if (isBasicAttackPref) {
+              const isBasicMatch = isBasicAttackCard(rawText, rawName, card) ||
+                                   normName.includes('攻擊') || normName.includes('普攻') || normName.includes('普通攻擊') ||
+                                   normName.includes('attack') || normName.includes('ataque') ||
+                                   normText.includes('普通攻擊') || normText.includes('普攻') ||
+                                   normText.includes('basic attack') || normText.includes('ataque basico') ||
+                                   (normName.includes('deity') && (normName.includes('攻擊') || normName.includes('attack') || normName.includes('ataque') || normText.includes('普通攻擊')));
+              if (isBasicMatch) {
+                chosenDeityCard = card;
+                chosenDeityIdx = i;
+                break;
+              }
+            } else {
+              // 常規技能神祇匹配
+              if (normName.includes(normPref) || normText.includes(normPref)) {
+                chosenDeityCard = card;
+                chosenDeityIdx = i;
+                break;
+              }
             }
           }
           if (chosenDeityCard) break;
@@ -5372,8 +6052,8 @@
       const isItemTypePicker = isItemPickerModal(cards) || cards.some(c => isItemCard(c));
 
       // ==========================================
-      // 【步驟 1】：專注行為 (Focus Action)
-      // 使用者規則：如果有專注的技能跟放逐同時出現，則「先做專注行為」！
+      // 【步驟 1】：優先專注行為 (Focus Action) ➔ 情境 5
+      // 規則：只要出現優先的技能就先專注它！(Focus ×3 出現率)
       // 支援關卡道具與職業技能專注
       // ==========================================
       if (isItemTypePicker) {
@@ -5390,9 +6070,9 @@
               config.stats.focusedItems = (config.stats.focusedItems || 0) + 1;
               saveConfig();
               updateUIStats();
-              updateStatus(`🎯 執行道具專注: [${cardName}] (Focus ×3 出現率)`);
+              updateStatus(`⭐ 執行道具專注: [${cardName}] (Focus ×3 出現率)`);
               console.log(`[RO Controller] 觸發道具專注特權 (Focus): [${cardName}]`);
-              currentPickActions.push(`🎯 專注道具: [${cardName}]`);
+              currentPickActions.push(`⭐ 專注道具: [${cardName}]`);
               cardPickerOpenedAt = performance.now();
               triggerActionButton(focusBtn);
               setTimeout(() => {
@@ -5402,7 +6082,8 @@
             }
           }
         }
-      } else if (hasFocusConfigured) {
+      } else {
+        // 職業技能：只要出現【優先】技能且尚未專注，立刻點擊 Focus (情境 5)
         for (let i = 0; i < cards.length; i++) {
           const card = cards[i];
           const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
@@ -5418,9 +6099,9 @@
               saveConfig();
               updateUIStats();
               const cloneTag = idInfo.isColdClone ? ` (克隆自 ${idInfo.originalSkill})` : '';
-              updateStatus(`🎯 執行技能專注: [${cardName}]${cloneTag} (Focus ×3 出現率)`);
+              updateStatus(`⭐ 執行技能專注: [${cardName}]${cloneTag} (Focus ×3 出現率)`);
               console.log(`[RO Controller] 觸發技能專注特權 (Focus): [${cardName}]${cloneTag}`);
-              currentPickActions.push(`🎯 專注: [${cardName}]${cloneTag}`);
+              currentPickActions.push(`⭐ 優先專注: [${cardName}]${cloneTag}`);
               cardPickerOpenedAt = performance.now();
               triggerActionButton(focusBtn);
               setTimeout(() => {
@@ -5433,15 +6114,35 @@
       }
 
       // ==========================================
-      // 【步驟 2】：放逐行為 (Banish Action)
-      // 使用者規則：
-      // 1. 若無勾選任何專注技能，放逐優先，只要出現放逐技能就直接放逐
-      // 2. 若有勾選專注技能，且專注行為已完成（或已專注過），接續檢查放逐
-      // 3. 若勾選「優先填滿技能」(fillSlotsFirst)，放逐行為要等 4 個技能槽都選完後才開始進行
-      // 4. 若未勾選「優先填滿技能」，只要出現放逐技能不管怎樣都立即放逐
+      // 【步驟 2】：三不選全刷 (Reroll All) ➔ 情境 1 & 6
+      // 規則：如果技能出現三個不選的技能，則進行重刷全部，不再進行單刷
       // ==========================================
-      const canBanishNow = !hasFocusConfigured ? true : (fillSlotsFirst ? slotsFull : true);
+      if (!isItemTypePicker && cards.length > 0) {
+        const allExcluded = cards.every(c => getSkillCardCategory(c, curFocusList, curBanishList, slotsFull) === 'excluded');
+        if (allExcluded) {
+          const deckSig = cards.map(c => c.querySelector('.pk-name')?.textContent?.trim() || '').join('_');
+          const rerollDeckBtn = findRerollDeckButton(pickedActionAttempts, deckSig);
+          if (rerollDeckBtn && !rerollDeckBtn.disabled && !rerollDeckBtn.classList.contains('disabled')) {
+            const actId = rerollDeckBtn.getAttribute('data-act') || 'reroll_deck';
+            const actKey = `${actId}_${deckSig}`;
+            pickedActionAttempts.add(actKey);
+            updateStatus('🎲 偵測到三張皆為不選技能！執行整副重刷 (Reroll All)...');
+            console.log('[RO Controller] 觸發整副重刷 (情境 1: 三不選全刷)');
+            currentPickActions.push('🎲 整副重刷 (三不選)');
+            cardPickerOpenedAt = performance.now();
+            triggerActionButton(rerollDeckBtn);
+            setTimeout(() => {
+              executeCardPick(false);
+            }, 850);
+            return;
+          }
+        }
+      }
 
+      // ==========================================
+      // 【步驟 3】：放逐行為 (Banish Action) ➔ 情境 4
+      // 規則：如果技能已滿，但是沒有看到優先（只出現三個普通/不選），則放逐其一，等候刷新，如果還是沒有優先技能再次放逐
+      // ==========================================
       if (isItemTypePicker) {
         const curBanishItems = config.itemSettings?.banish || [];
         for (let i = 0; i < cards.length; i++) {
@@ -5468,98 +6169,55 @@
             }
           }
         }
-      } else if (canBanishNow) {
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
-          const idInfo = getCardSkillIdentity(card);
-          const hasRibbon = !!card.querySelector('.pk-ribbon');
+      } else if (slotsFull) {
+        // 滿槽時檢查是否缺少【優先】技能 (情境 4: 滿槽且無優先時，放逐其一濾牌)
+        const hasPreferredCard = cards.some(c => getSkillCardCategory(c, curFocusList, curBanishList, slotsFull) === 'preferred');
+        if (!hasPreferredCard) {
+          // 優先挑選不選技能放逐，若無不選技能則挑選可放逐的普通技能放逐一張
+          let targetBanishCard = null;
+          let targetBanishBtn = null;
+          let targetCardName = '';
 
-          if (isCardBanishTarget(card, curFocusList, curBanishList)) {
-            const banishBtn = findBanishButton(card, pickedActionAttempts);
-            if (banishBtn && !banishBtn.disabled && !banishBtn.classList.contains('disabled')) {
-              const actId = banishBtn.getAttribute('data-act') || `b_${i}`;
-              const actKey = `${actId}_${cardName}`;
-              pickedActionAttempts.add(actKey);
-              config.stats.banishedSkills = (config.stats.banishedSkills || 0) + 1;
-              saveConfig();
-              updateUIStats();
-              const reason = idInfo.isColdClone ? `克隆技能 [${idInfo.originalSkill}]` : (isBasicAttackCard(card.textContent, cardName, card) ? '未專注普攻' : (hasRibbon ? '非專注新技能' : '指定技能'));
-              updateStatus(`🚫 自動放逐${reason}: [${cardName}]，等待換抽新卡...`);
-              console.log(`[RO Controller] 觸發放逐特權 (Banish) [${reason}]: [${cardName}]`);
-              currentPickActions.push(`🚫 放逐: [${cardName}] (${reason})`);
-              cardPickerOpenedAt = performance.now();
-              triggerActionButton(banishBtn);
-              setTimeout(() => {
-                executeCardPick(false);
-              }, 820);
-              return;
+          // 1. 先找不選技能
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            if (getSkillCardCategory(card, curFocusList, curBanishList, slotsFull) === 'excluded') {
+              const bBtn = findBanishButton(card, pickedActionAttempts);
+              if (bBtn && !bBtn.disabled && !bBtn.classList.contains('disabled')) {
+                targetBanishCard = card;
+                targetBanishBtn = bBtn;
+                targetCardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
+                break;
+              }
             }
           }
-        }
-      } else if (fillSlotsFirst && !slotsFull) {
-        console.log('[RO Controller] ⏳ 玩家開啟「優先填滿技能」，4 個技能槽未填滿前暫緩放逐');
-      }
 
-      // ==========================================
-      // 【步驟 3】：無專注目標時智慧重抽 (Smart Reroll: Single Card then Reroll Deck)
-      // 使用者規則：在選技能時，如果單張重刷用完還是沒有想要的卡片，則可以使用『重刷全部』！
-      // ==========================================
-      const hasAnyFocusCard = isItemTypePicker ?
-        cards.some(c => isItemFocusTarget(c, config.itemSettings?.focus || [])) :
-        cards.some(c => isCardFocusTarget(c, curFocusList, curBanishList));
-
-      const hasFocusConfiguredForPicker = isItemTypePicker ?
-        (config.itemSettings?.focus || []).length > 0 :
-        hasFocusConfigured;
-
-      if (hasFocusConfiguredForPicker && !hasAnyFocusCard && config.autoRerollCards !== false) {
-        // 3.1 優先逐張尋找非專注卡片的「單張重刷」按鈕 (Single Card Reroll)
-        let foundSingleRerollBtn = null;
-        let targetRerollCardName = '';
-        let targetRerollActKey = '';
-
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          const isDeity = (card.textContent || '').toLowerCase().includes('deity') || (card.textContent || '').includes('神祇');
-          if (!isDeity) {
-            const cardRerollBtn = findRerollCardButton(card, pickedActionAttempts);
-            if (cardRerollBtn && !cardRerollBtn.disabled && !cardRerollBtn.classList.contains('disabled')) {
-              foundSingleRerollBtn = cardRerollBtn;
-              targetRerollCardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
-              const actId = cardRerollBtn.getAttribute('data-act') || `reroll_${i}`;
-              targetRerollActKey = `${actId}_${targetRerollCardName}`;
-              break;
+          // 2. 若無不選技能，放逐第一張可放逐的普通技能以等候刷新
+          if (!targetBanishBtn) {
+            for (let i = 0; i < cards.length; i++) {
+              const card = cards[i];
+              const bBtn = findBanishButton(card, pickedActionAttempts);
+              if (bBtn && !bBtn.disabled && !bBtn.classList.contains('disabled')) {
+                targetBanishCard = card;
+                targetBanishBtn = bBtn;
+                targetCardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
+                break;
+              }
             }
           }
-        }
 
-        if (foundSingleRerollBtn) {
-          pickedActionAttempts.add(targetRerollActKey);
-          updateStatus(`🎲 畫面上無專注技能，優先單張重刷卡片 [${targetRerollCardName}]...`);
-          console.log(`[RO Controller] 觸發單張卡片重刷: [${targetRerollCardName}]`);
-          currentPickActions.push(`🎲 單張重刷: [${targetRerollCardName}]`);
-          cardPickerOpenedAt = performance.now();
-          triggerActionButton(foundSingleRerollBtn);
-          setTimeout(() => {
-            executeCardPick(false);
-          }, 820);
-          return;
-        }
-
-        // 3.2 若單張重刷已用完（無任何可用單張重刷按鈕），但畫面上仍無想要的卡片，則使用『重刷全部』(Reroll Deck / All)
-        if (config.autoRerollAllAfterSingle !== false) {
-          const deckSig = cards.map(c => c.querySelector('.pk-name')?.textContent?.trim() || '').join('|');
-          const rerollDeckBtn = findRerollDeckButton(pickedActionAttempts, deckSig);
-          if (rerollDeckBtn && !rerollDeckBtn.disabled && !rerollDeckBtn.classList.contains('disabled')) {
-            const actId = rerollDeckBtn.getAttribute('data-act') || 'reroll_deck';
-            const deckActKey = `${actId}_${deckSig}`;
-            pickedActionAttempts.add(deckActKey);
-            updateStatus('🎲 單張重刷已用完且無專注技能，執行『重刷全部』(Reroll All)...');
-            console.log('[RO Controller] 觸發『重刷全部』(Reroll All)');
-            currentPickActions.push('🎲 單張用盡，重刷全部');
+          if (targetBanishBtn) {
+            const actId = targetBanishBtn.getAttribute('data-act') || 'b_filter';
+            const actKey = `${actId}_${targetCardName}`;
+            pickedActionAttempts.add(actKey);
+            config.stats.banishedSkills = (config.stats.banishedSkills || 0) + 1;
+            saveConfig();
+            updateUIStats();
+            updateStatus(`🚫 技能已滿且無優先技能，放逐 [${targetCardName}] 等候刷新優先技能...`);
+            console.log(`[RO Controller] 觸發滿槽放逐濾牌 (情境 4): [${targetCardName}]`);
+            currentPickActions.push(`🚫 放逐濾牌: [${targetCardName}]`);
             cardPickerOpenedAt = performance.now();
-            triggerActionButton(rerollDeckBtn);
+            triggerActionButton(targetBanishBtn);
             setTimeout(() => {
               executeCardPick(false);
             }, 820);
@@ -5567,7 +6225,6 @@
           }
         }
       }
-
       // ==========================================
       // 【步驟 4】：挑選最佳卡片並點擊選取
       // 使用者規則：
@@ -5657,19 +6314,12 @@
    * 遵循程式碼完整性與擴充原則，獨立抽離函式處理
    */
   function syncStealthCardPickerUI(hide) {
-    try {
-      const picker = document.getElementById('picker');
-      if (!picker) return;
-      if (hide && config.stealthCardPicker && config.autoPickCard) {
-        if (!picker.classList.contains('ro-stealth-hide')) {
-          picker.classList.add('ro-stealth-hide');
-        }
-      } else {
-        if (picker.classList.contains('ro-stealth-hide')) {
-          picker.classList.remove('ro-stealth-hide');
-        }
-      }
-    } catch (e) {}
+    // 隱藏選卡介面功能已移除，確保選卡介面一律正常可見
+    const picker = document.getElementById('picker');
+    if (!picker) return;
+    if (picker.classList.contains('ro-stealth-hide')) {
+      picker.classList.remove('ro-stealth-hide');
+    }
   }
 
   function handleCardPicker() {
@@ -5885,98 +6535,98 @@
    * 整合遊戲引擎原生狀態、回調事件與 #go-title 多國語言判定 (台版中文 / 西語 / 英語)
    * 若結算畫面數據仍在載入填充中且未達 1200ms 逾時，回傳 'pending' 避免提前搶跑誤判
    */
+  /**
+   * 判定副本結算結果 (通關 Victory / 失敗 Defeat / 中斷 Aborted / 未就緒 Pending)
+   * 採用【玩家生死 + 引擎狀態 + 容器特徵 + 多國語言】立體化極度穩健判定架構：
+   * 1. 戰鬥引擎回調狀態 (highest priority callback)
+   * 2. 玩家生命值狀態：血量 > 0 且未 dead 堅定判定為勝利通關！
+   * 3. 容器 Class / 圖示特徵：.victory / .win / .cleared vs .defeat / .dead / .skull
+   * 4. 全容器文字多國語言模糊匹配 (避免國際版/台版標題結構差異)
+   */
   function evaluateGameOverResult() {
     // 0. 戰鬥引擎回調狀態 (最高精確度)
     if (lastBattleWon === true) return { result: 'victory', title: 'Engine Callback (Won)' };
     if (lastBattleWon === false) return { result: 'defeat', title: 'Engine Callback (Lost)' };
 
     const game = activeBattleGameInstance || window.__roBattleGame || (typeof D !== 'undefined' ? D : null);
-    if (game && game.player && game.player.dead) {
-      return { result: 'defeat', title: 'Player Dead' };
-    }
-
+    const goEl = document.getElementById('gameover');
     const rawGoTitle = (document.getElementById('go-title')?.textContent || '').trim();
-    const goTitle = rawGoTitle.toLowerCase();
-    const goStats = document.getElementById('go-stats');
-    const isStatsPopulated = Boolean(goStats && goStats.children && goStats.children.length > 0);
+    const goContainerText = (goEl ? goEl.textContent : '').toLowerCase();
+    const goClasses = (goEl ? goEl.className : '').toLowerCase();
 
-    // 1. 台版中文專屬精確判定 (優先度最高)
-    if (rawGoTitle.includes('你活下來了') || rawGoTitle.includes('活下來')) {
-      return { result: 'victory', title: rawGoTitle };
-    }
-    if (rawGoTitle.includes('你死了') || rawGoTitle === '你死了') {
-      return { result: 'defeat', title: rawGoTitle };
-    }
-    if (rawGoTitle.includes('你陣亡了') || rawGoTitle === '你陣亡了') {
-      return { result: 'defeat', title: rawGoTitle };
+    // 1. 核心實體狀態判定：玩家生命與死亡狀態 (鐵證級別判定)
+    if (game && game.player) {
+      if (game.player.dead === true) {
+        return { result: 'defeat', title: rawGoTitle || 'Player Dead (HP: 0)' };
+      }
+      if (!game.player.dead && (game.player.hp > 0 || game.player.maxHp > 0)) {
+        return { result: 'victory', title: rawGoTitle || 'Player Alive & Survived' };
+      }
     }
 
-    // 2. 中途放棄 / 退出 / 斷線 (Aborted / Abandoned)
-    const isAbandoned = goTitle.includes('abandon') || 
-                        goTitle.includes('cancel') || 
-                        goTitle.includes('terminada') || 
-                        goTitle.includes('放棄') || 
-                        goTitle.includes('中斷') || 
-                        goTitle.includes('退出');
-    if (isAbandoned) return { result: 'aborted', title: rawGoTitle };
-
-    // 3. 多國語言通關 / 存活 (Victory / Cleared)
-    const isVictory = goTitle.includes('sobreviv') || 
-                      goTitle.includes('surviv') || 
-                      goTitle.includes('superad') || 
-                      goTitle.includes('conquer') || 
-                      goTitle.includes('cleared') || 
-                      goTitle.includes('clear') || 
-                      goTitle.includes('victor') || 
-                      goTitle.includes('win') || 
-                      goTitle.includes('存活') || 
-                      goTitle.includes('生還') || 
-                      goTitle.includes('通關') || 
-                      goTitle.includes('通過') || 
-                      goTitle.includes('攻頂') || 
-                      goTitle.includes('勝利') || 
-                      goTitle.includes('成功') || 
-                      goTitle.includes('完結') || 
-                      goTitle.includes('過關') || 
-                      goTitle.includes('大獲全勝');
-    if (isVictory) return { result: 'victory', title: rawGoTitle };
-
-    // 4. 多國語言明確死亡 / 失敗 (Defeat / Death)
-    const isDefeatKeyword = goTitle.includes('muerto') || 
-                            goTitle.includes('morreu') || 
-                            goTitle.includes('died') || 
-                            goTitle.includes('dead') || 
-                            goTitle.includes('defeat') || 
-                            goTitle.includes('derrota') || 
-                            goTitle.includes('failed') || 
-                            goTitle.includes('caído') || 
-                            goTitle.includes('fallen') || 
-                            goTitle.includes('陣亡') || 
-                            goTitle.includes('戰死') || 
-                            goTitle.includes('死亡') || 
-                            goTitle.includes('失敗') || 
-                            goTitle.includes('殞命') || 
-                            goTitle.includes('倒下');
-    if (isDefeatKeyword) return { result: 'defeat', title: rawGoTitle };
-
-    // 5. 數據填充完成且引擎角色未死
-    if (game && game.player && !game.player.dead && isStatsPopulated) {
-      return { result: 'victory', title: rawGoTitle || 'Stats Populated & Alive' };
+    // 2. 結算容器 Class 樣式與圖示特徵 (國際版常見樣式)
+    if (goClasses.includes('victory') || goClasses.includes('cleared') || goClasses.includes('win')) {
+      return { result: 'victory', title: rawGoTitle || 'Container .victory' };
+    }
+    if (goClasses.includes('defeat') || goClasses.includes('dead') || goClasses.includes('fail')) {
+      return { result: 'defeat', title: rawGoTitle || 'Container .defeat' };
     }
 
-    // 6. 若結算畫面 DOM 尚未填妥且停留時間小於 1200ms，標記為 pending 等待下一幀
-    if ((!rawGoTitle || !isStatsPopulated) && (performance.now() - (gameOverEnteredAt || performance.now()) < 1200)) {
-      return { result: 'pending', title: rawGoTitle };
+    // 3. 中途放棄 / 退出 / 斷線 (Aborted / Abandoned)
+    if (goContainerText.includes('abandon') || goContainerText.includes('terminada') || goContainerText.includes('放棄') || goContainerText.includes('中斷')) {
+      return { result: 'aborted', title: rawGoTitle || 'Abandoned' };
     }
 
-    // 7. 預設防呆
-    return { result: 'defeat', title: rawGoTitle || 'Unknown' };
+    // 4. 全容器多國語言模糊匹配：存活通關 (Victory / Survived / Cleared)
+    const hasVictoryKeyword = goContainerText.includes('你活下來了') ||
+                              goContainerText.includes('活下來') ||
+                              goContainerText.includes('sobreviv') ||
+                              goContainerText.includes('surviv') ||
+                              goContainerText.includes('superad') ||
+                              goContainerText.includes('cleared') ||
+                              goContainerText.includes('clear') ||
+                              goContainerText.includes('victory') ||
+                              goContainerText.includes('victoria') ||
+                              goContainerText.includes('存活') ||
+                              goContainerText.includes('生還') ||
+                              goContainerText.includes('通關') ||
+                              goContainerText.includes('過關') ||
+                              goContainerText.includes('成功') ||
+                              goContainerText.includes('大獲全勝');
+    if (hasVictoryKeyword) {
+      return { result: 'victory', title: rawGoTitle || 'Text Cleared' };
+    }
+
+    // 5. 全容器多國語言明確死亡 (Defeat / Death / Died)
+    const hasDefeatKeyword = goContainerText.includes('你死了') ||
+                             goContainerText.includes('你陣亡了') ||
+                             goContainerText.includes('muerto') ||
+                             goContainerText.includes('morreu') ||
+                             goContainerText.includes('died') ||
+                             goContainerText.includes('dead') ||
+                             goContainerText.includes('derrota') ||
+                             goContainerText.includes('defeat') ||
+                             goContainerText.includes('陣亡') ||
+                             goContainerText.includes('死亡') ||
+                             goContainerText.includes('殞命') ||
+                             goContainerText.includes('戰死');
+    if (hasDefeatKeyword) {
+      return { result: 'defeat', title: rawGoTitle || 'Text Defeat' };
+    }
+
+    // 6. 等待數據填充渲染緩衝 (若剛開啟不到 800ms，回傳 pending 等待)
+    if (performance.now() - (gameOverEnteredAt || performance.now()) < 800) {
+      return { result: 'pending', title: rawGoTitle || 'Waiting Data...' };
+    }
+
+    // 7. 防呆預設：若已開啟超過 800ms 且無死亡特徵，優先信任為通關 (因死亡必有明確特徵)
+    return { result: 'victory', title: rawGoTitle || 'Failsafe Victory' };
   }
 
   // 向下相容取得結算字串
   function getGameOverResult() {
     const evalRes = evaluateGameOverResult();
-    return evalRes.result === 'pending' ? 'defeat' : evalRes.result;
+    return evalRes.result === 'pending' ? 'victory' : evalRes.result;
   }
 
   /**
@@ -6119,7 +6769,15 @@
                           });
         if (acceptBtn) {
           updateStatus('📜 偵測到章節結尾「未完待續」劇情彈窗，自動點擊「接受」...');
-          showToast('📜 自動接受章節通關劇情...', 2000);
+          showToast('📜 自動接受章節通關劇情 (通關成功 +1)...', 2000);
+          // 🏆 關鍵：章節終點通關直接結算為勝利，杜絕回到大廳被誤扣為中斷！
+          if (isCurrentRunActive) {
+            isCurrentRunActive = false;
+            config.stats.victories = (config.stats.victories || 0) + 1;
+            saveConfig();
+            updateUIStats();
+            console.log('[RO Controller] 🎉 章節劇情彈窗判定：通關成功 (未完待續)，累計通關次數: ' + config.stats.victories);
+          }
           acceptBtn.click();
           try {
             acceptBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
@@ -6344,6 +7002,45 @@
     } catch (e) {}
   }
 
+  /**
+   * 👑 偵測場上活躍之首領 / BOSS 實體
+   * 支援 game.boss, game.curBoss 以及遍歷 game.enemies / game.monsters 中標記為 boss / elite 之大型首領
+   */
+  function findActiveBoss(game) {
+    if (!game) return null;
+    try {
+      // 1. 原生首領屬性
+      if (game.boss && !game.boss.dead && game.boss.hp > 0) return game.boss;
+      if (game.curBoss && !game.curBoss.dead && game.curBoss.hp > 0) return game.curBoss;
+
+      // 2. 遍歷敵怪陣列尋找首領
+      const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
+      let highestHpBoss = null;
+      let maxHpFound = 0;
+
+      for (let i = 0; i < enemies.length; i++) {
+        const em = enemies[i];
+        if (!em || em.dead || (typeof em.hp === 'number' && em.hp <= 0)) continue;
+        const isBoss = Boolean(
+          em.boss || em.isBoss || em.kind === 'boss' || em.type === 'boss' ||
+          em.elite || em.isElite || em.kind === 'elite' ||
+          (em.stats && em.stats.boss) || (em.def && em.def.boss) ||
+          (typeof em.maxHp === 'number' && em.maxHp >= 50000)
+        );
+        if (isBoss) {
+          const hp = typeof em.hp === 'number' ? em.hp : 1;
+          if (hp > maxHpFound) {
+            maxHpFound = hp;
+            highestHpBoss = em;
+          }
+        }
+      }
+      return highestHpBoss;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function updateBattleMovement(mapLabel) {
     const game = getActiveBattleGame();
     if (!game) {
@@ -6549,6 +7246,51 @@
     currentMovementTarget = null;
     const mode = config.movementMode || 'smart_loot';
 
+    // 👑 首領戰鬥環繞輸出機制 (Boss Combat Surround & DPS Kiting)
+    // 當場上出現 BOSS / 首領時，自動以首領為中心保持安全距離 (約 220px) 繞行輸出，
+    // 既能讓技能精準命中首領，又能動態拉打避開首領近身衝撞與技能重擊！
+    const activeBoss = findActiveBoss(game);
+    if (activeBoss && typeof activeBoss.x === 'number' && typeof activeBoss.y === 'number') {
+      const bossDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
+      const targetRadius = config.bossKitingRadius || 220;
+      orbitalAngle += orbitalAngularSpeed * 0.45;
+
+      let targetX = activeBoss.x + targetRadius * Math.cos(orbitalAngle);
+      let targetY = activeBoss.y + targetRadius * Math.sin(orbitalAngle);
+
+      // 防撞牆與狹窄地形檢驗
+      if (game.walk && typeof game.walk.walkable === 'function') {
+        if (!game.walk.walkable(targetX, targetY)) {
+          const testReverseAngle = orbitalAngle - orbitalAngularSpeed * 0.9;
+          const revX = activeBoss.x + targetRadius * Math.cos(testReverseAngle);
+          const revY = activeBoss.y + targetRadius * Math.sin(testReverseAngle);
+          if (game.walk.walkable(revX, revY)) {
+            orbitalAngularSpeed = -orbitalAngularSpeed;
+            orbitalAngle = testReverseAngle;
+            targetX = revX;
+            targetY = revY;
+          } else if (typeof game.walk.nearestWalkable === 'function') {
+            const [nx, ny] = game.walk.nearestWalkable(targetX, targetY);
+            targetX = nx;
+            targetY = ny;
+          }
+        }
+      }
+
+      if (typeof game.moveTo === 'function') {
+        game.moveTo(targetX, targetY);
+      } else {
+        game.movePath = [{ x: targetX, y: targetY }];
+      }
+
+      const bossHpText = (typeof activeBoss.hp === 'number' && typeof activeBoss.maxHp === 'number')
+        ? ` (${Math.round((activeBoss.hp / activeBoss.maxHp) * 100)}%)`
+        : '';
+      const bossName = activeBoss.name || activeBoss.kind || '首領';
+      updateStatus(`${mapLabel} 👑 迎戰首領 [${bossName}${bossHpText}]！保持距離 (${Math.round(bossDist)}px) 集中火力輸出...`);
+      return true;
+    }
+
     if (mode === 'orbital') {
       // 🌀 圓周風箏走位 (Orbital Kiting)
       const radius = config.kitingRadius || 800;
@@ -6657,9 +7399,12 @@
       maintainBattleSecurityGuard();
     }
 
-    // 🔑 自動登入、重連與選角色守護處理 (嚴格受總開關管控：只有在總開關啟用時才自動登入)
-    if (config.enabled && config.autoLogin && !document.body.classList.contains('in-lobby') && handleSplashAndLogin(state)) {
-      return;
+    // 🔑 自動登入、重連與選角色守護處理：
+    // 在登入/斷線/選角畫面時，若開啟 autoLogin（或先前掛機中），即使因意外重整處於待命狀態，也應自動登入選角並在大廳恢復掛機
+    if (config.autoLogin && !document.body.classList.contains('in-lobby') && (config.enabled || config._runningBeforeReload || state === 'SPLASH' || state === 'CHAR_SELECT')) {
+      if (handleSplashAndLogin(state)) {
+        return;
+      }
     }
 
     if (!config.enabled) {
@@ -6696,7 +7441,10 @@
         };
       }
     } else if (state === 'LOBBY' || state === 'CHAR_SELECT' || state === 'SPLASH') {
-      if (isCurrentRunActive) {
+      // 🛡️ 防呆守護：若畫面上依然有未關閉的 gameover 視窗，絕不誤判定為中斷，交給 handleGameOver 處理
+      const activeGameOver = document.getElementById('gameover');
+      const isGameOverShowing = activeGameOver && !activeGameOver.classList.contains('hidden');
+      if (isCurrentRunActive && !isGameOverShowing) {
         // 先前在局內，卻在沒有經過 GAME_OVER 結算畫面的情況下返回大廳/選角 (代表玩家按 ESC 放棄、換線或斷線)
         isCurrentRunActive = false;
         config.stats.aborted = (config.stats.aborted || 0) + 1;
@@ -6709,6 +7457,11 @@
 
     // 優先檢查組隊出發確認 (無論在什麼狀態，只要彈出組隊確認對話框就優先處理)
     if (config.autoAcceptPartyCheck && handlePartyCheck()) {
+      return;
+    }
+
+    // 🎰 全域燈籠節扭蛋優先接管：只要燈籠節視窗在畫面上且開啟自動抽扭蛋，優先執行扭蛋抽取
+    if (config.autoFestivalGacha && handleFestivalGacha()) {
       return;
     }
 
@@ -6782,6 +7535,11 @@
         handleEnterMap();
         break;
       case 'CARD_PICKER':
+        // 若玩家手動關閉「自動選卡」，完全尊重玩家意願，看門狗與自動選卡絕不介入
+        if (!config.autoPickCard) {
+          cardPickerOpenedAt = 0;
+          break;
+        }
         if (!cardPickerOpenedAt) {
           cardPickerOpenedAt = performance.now();
         }
@@ -6825,19 +7583,27 @@
         // 🛡️ 戰鬥狀態全局守護：不管是否開啟自動走位，進入戰鬥狀態均常態維護陷阱與即死狀態
         maintainBattleSecurityGuard();
 
-        // ⚡ 台版 HANS 專屬：單人遠征進場自動開啟 2 倍速
-        if (IS_HANS_SERVER && config.auto2xSpeed) {
+        // ⚡ 自動倍速加速處理 (台版 HANS 2x / 國際版 3x)
+        // 🛡️ 當使用者正在操作助手面板或下拉選單時暫停點擊，防止奪走焦點造成選單縮回
+        if (config.auto2xSpeed && !isUserInteractingWithHelper()) {
           const spdBtn = document.getElementById('spd-btn');
-          if (spdBtn && spdBtn.offsetParent !== null && !spdBtn.classList.contains('on')) {
-            spdBtn.click();
-            console.log('[RO Controller] ⚡ [台版] 自動開啟 2 倍速');
-            showToast('⚡ [台版] 已自動開啟 2 倍速 (2x)', 1500);
+          if (spdBtn && spdBtn.offsetParent !== null) {
+            const btnText = (spdBtn.textContent || '').trim().toLowerCase();
+            const isOn = spdBtn.classList.contains('on');
+            // 若為 1x (或未啟用 on) 或是可提升至更高倍速，自動點擊加速
+            if (!isOn || btnText.includes('1x') || (btnText.includes('2x') && !IS_HANS_SERVER)) {
+              spdBtn.click();
+              const newText = (spdBtn.textContent || '').trim() || (IS_HANS_SERVER ? '2x' : '3x');
+              console.log(`[RO Controller] ⚡ 自動切換遊戲倍速至: ${newText}`);
+              showToast(`⚡ 已自動切換遊戲倍速至 ${newText}`, 1200);
+            }
           }
         }
 
         if (!isPickingCard) {
           // 若為累積升級模式且開啟自動批次開啟，檢查是否有累積的升級待開 (支援秒數排程與等級動態自適應)
-          if (config.levelUpMode === 'accumulate' && config.autoOpenBank) {
+          // 🛡️ 同樣在使用者操作助手介面時暫緩自動開箱點擊
+          if (config.levelUpMode === 'accumulate' && config.autoOpenBank && !isUserInteractingWithHelper()) {
             const bankBtn = document.getElementById('bank-btn');
             if (bankBtn && !bankBtn.disabled && !bankBtn.classList.contains('hidden') && bankBtn.classList.contains('has')) {
               const countStr = document.getElementById('bank-n')?.textContent || '1';
@@ -6850,7 +7616,7 @@
                 bankBtn.click();
                 window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', bubbles: true }));
                 // 開箱後不阻斷走位，讓走位持續運作直到 picker 正式渲染
-                
+
               }
             }
           }
@@ -6886,7 +7652,7 @@
   let currentItemSlotFilter = 'all';
   let currentItemSearchQuery = '';
 
-  
+
   // ==========================================
   // 8.1.1 核心技能神祇配置視窗 (Skill Deity Modal - 國際版專屬)
   // 當角色達到 Lv 20 彈出選擇技能神祇 (Skill Deity) 視窗時，優先自動加冕指定的專屬技能
@@ -6899,10 +7665,11 @@
     if (!Array.isArray(config.skillDeitySettings[k])) {
       config.skillDeitySettings[k] = [];
     }
-    // 自動防呆清理：過濾掉不存在於該職業可選清單中的無效殘留技能
-    const job = JOB_DATABASE[k];
-    if (job && Array.isArray(job.skills)) {
-      const validNames = new Set(job.skills.filter(s => s.id !== 'basic_attack').map(s => s.name));
+    // 自動防呆清理：過濾掉不存在於該職業可選清單中的無效殘留技能 (含普通攻擊 / Basic Attack)
+    const allSkills = getJobSkills(k);
+    if (Array.isArray(allSkills) && allSkills.length > 0) {
+      const validNames = new Set(allSkills.map(s => s.name));
+      validNames.add('普通攻擊');
       config.skillDeitySettings[k] = config.skillDeitySettings[k].filter(name => validNames.has(name));
     }
     return config.skillDeitySettings[k];
@@ -6913,6 +7680,9 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-deity-modal';
+      // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
+      modal.addEventListener('mousedown', (e) => e.stopPropagation());
+      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
       document.body.appendChild(modal);
     }
     renderSkillDeityModalContent();
@@ -6938,8 +7708,8 @@
     const isEn = config.lang === 'en';
     const curPref = getSkillDeityPreferences(config.selectedJob);
 
-    // 篩選可加冕神祇的技能 (排除普攻與被動恢復等)
-    const validSkills = (job.skills || []).filter(s => s.id !== 'basic_attack');
+    // 篩選可加冕神祇的技能 (包含一轉、二轉與國際版 Wiki 圖書館收錄之「普通攻擊」神祇)
+    const validSkills = getJobSkills(config.selectedJob);
 
     let rowsHtml = validSkills.map(skill => {
       const idx = curPref.indexOf(skill.name);
@@ -7020,11 +7790,14 @@
     });
   }
 
-function openItemsModal() {
+  function openItemsModal() {
     let modal = document.getElementById('ro-helper-items-modal');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-items-modal';
+      // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
+      modal.addEventListener('mousedown', (e) => e.stopPropagation());
+      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
       document.body.appendChild(modal);
     }
     renderItemsModalContent();
@@ -7641,6 +8414,9 @@ function openItemsModal() {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-skills-modal';
+      // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
+      modal.addEventListener('mousedown', (e) => e.stopPropagation());
+      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
       document.body.appendChild(modal);
     }
     renderSkillsModalContent();
@@ -7678,13 +8454,32 @@ function openItemsModal() {
       `;
     }).join('');
 
-    let skillsHtml = '';
-    job.skills.forEach(skill => {
+    // 取得所有相關技能 (包含一轉與二轉)
+    const allSkills = getJobSkills(config.selectedJob);
+    const isAdvJob = !!(job.base && JOB_DATABASE[job.base]);
+    const baseJob = isAdvJob ? JOB_DATABASE[job.base] : null;
+
+    // 分流為一轉與二轉技能清單
+    const baseSkills = [];
+    const advSkills = [];
+
+    allSkills.forEach(skill => {
+      if (skill.id === 'basic_attack') {
+        // 普攻作為通用技能置頂在基礎列
+        baseSkills.push(skill);
+      } else if (isAdvJob && job.skills && job.skills.some(s => s.name === skill.name)) {
+        advSkills.push(skill);
+      } else {
+        baseSkills.push(skill);
+      }
+    });
+
+    const renderSkillRow = (skill) => {
       const isFocus = (curCfg.focus || []).includes(skill.name);
       const isBanish = (curCfg.banish || []).includes(skill.name);
       const isNormal = !isFocus && !isBanish;
 
-      skillsHtml += `
+      return `
         <div class="ro-modal-skill-row" data-skill="${skill.name}">
           <div class="ro-modal-skill-info">
             <div class="ro-modal-skill-name">
@@ -7695,27 +8490,71 @@ function openItemsModal() {
           </div>
           <div class="ro-modal-skill-actions">
             <button class="ro-modal-btn-act ${isFocus ? 'act-focus' : ''}" data-act="focus">
-              🎯 ${isEn ? 'Focus' : '專注'}
+              ⭐ ${isEn ? 'Preferred' : '優先'}
             </button>
             <button class="ro-modal-btn-act ${isNormal ? 'act-normal' : ''}" data-act="normal">
               ⚪ ${isEn ? 'Normal' : '正常'}
             </button>
             <button class="ro-modal-btn-act ${isBanish ? 'act-banish' : ''}" data-act="banish">
-              🚫 ${isEn ? 'Banish' : '放逐'}
+              🚫 ${isEn ? 'Avoid' : '不選'}
             </button>
           </div>
         </div>
       `;
-    });
+    };
+
+    let skillsHtml = '';
+    let tabsHeaderHtml = '';
+
+    if (isAdvJob && baseJob) {
+      // 二轉職業：提供快捷 Tab 切換一轉與二轉技能
+      tabsHeaderHtml = `
+        <div class="ro-modal-tabs" style="display: flex; gap: 8px; margin: 6px 0 10px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px;">
+          <button type="button" class="ro-modal-tab-btn active" data-tab="adv" style="padding: 6px 14px; font-size: 12px; font-weight: 700; border-radius: 6px; cursor: pointer; border: 1px solid #38bdf8; background: rgba(56, 189, 248, 0.2); color: #38bdf8;">
+            ${job.icon} ${isEn ? (job.name || '2nd Class') : '二轉：' + job.name.split(' (')[0]} (${advSkills.length})
+          </button>
+          <button type="button" class="ro-modal-tab-btn" data-tab="base" style="padding: 6px 14px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">
+            ${baseJob.icon} ${isEn ? (baseJob.name || '1st Class') : '一轉：' + baseJob.name.split(' (')[0]} (${baseSkills.length})
+          </button>
+          <button type="button" class="ro-modal-tab-btn" data-tab="all" style="padding: 6px 14px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">
+            📑 ${isEn ? 'All Skills' : '全部技能'} (${allSkills.length})
+          </button>
+        </div>
+      `;
+
+      skillsHtml = `
+        <div class="ro-tab-pane ro-tab-adv" style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="font-size: 11px; font-weight: 600; color: #38bdf8; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          ${advSkills.map(renderSkillRow).join('')}
+        </div>
+        <div class="ro-tab-pane ro-tab-base" style="display: none; flex-direction: column; gap: 8px;">
+          <div style="font-size: 11px; font-weight: 600; color: #a78bfa; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          ${baseSkills.map(renderSkillRow).join('')}
+        </div>
+        <div class="ro-tab-pane ro-tab-all" style="display: none; flex-direction: column; gap: 8px;">
+          <div style="font-size: 11px; font-weight: 600; color: #38bdf8; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          ${advSkills.map(renderSkillRow).join('')}
+          <div style="font-size: 11px; font-weight: 600; color: #a78bfa; padding: 6px 4px 2px; border-top: 1px dashed rgba(255,255,255,0.1); margin-top: 6px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          ${baseSkills.map(renderSkillRow).join('')}
+        </div>
+      `;
+    } else {
+      // 一轉基礎職業
+      skillsHtml = `
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          ${allSkills.map(renderSkillRow).join('')}
+        </div>
+      `;
+    }
 
     const headerTitle = isEn ? `<h3>${job.icon} ${job.name} Skill Strategy</h3>` : `<h3>${job.icon} ${job.name} 技能策略配置</h3>`;
     const hintHtml = isEn ?
       `💡 <b>Game Mechanics</b>: Only class skills will appear for upgrades in this run. Select strategy for each skill:<br>
-      <span style="color: #34d399;">【🎯 Focus】</span> Priority Focus when rolled (×3 rate) ｜ <span style="color: #f87171;">【🚫 Banish】</span> Auto-banish to purge from card pool ｜ <span style="color: #cbd5e1;">【⚪ Normal】</span> Standard upgrade pool` :
+      <span style="color: #34d399;">【⭐ Preferred】</span> High priority core skills (Focus x3 rate) ｜ <span style="color: #f87171;">【🚫 Avoid】</span> Excluded skills (Auto-banish when slots full / Reroll deck) ｜ <span style="color: #cbd5e1;">【⚪ Normal】</span> Standard skills` :
       `💡 <b>遊戲機制</b>：本局升級只會出現當前職業技能。請點選各技能策略：<br>
-      <span style="color: #34d399;">【🎯 專注】</span> 抽到時優先按 Focus (×3 出現率) ｜ <span style="color: #f87171;">【🚫 放逐】</span> 抽到時自動 Banish 淨化卡池換新卡 ｜ <span style="color: #cbd5e1;">【⚪ 正常】</span> 保留正常升級`;
+      <span style="color: #34d399;">【⭐ 優先】</span> 核心優先技能 (抽到先 Focus x3，滿槽全力選) ｜ <span style="color: #f87171;">【🚫 不選】</span> 絕對不選 (三張皆不選全刷 / 滿槽放逐濾牌) ｜ <span style="color: #cbd5e1;">【⚪ 正常】</span> 未滿槽先選以開槽`;
 
-    const secSkillTitle = isEn ? '⚔️ Class Skill Strategy (Focus / Banish)' : '⚔️ 職業專屬技能策略 (Focus / Banish)';
+    const secSkillTitle = isEn ? '⚔️ Class Skill Strategy (Preferred / Avoid)' : '⚔️ 職業專屬技能策略 (優先 / 不選)';
     const secAffixTitle = isEn ? '✨ Upgrade Affix Preferences (Order by Priority)' : '✨ 升級詞綴偏好優先順序 (Affix Preferences)';
     const affixSubHint = isEn ? 'Click to toggle, preferred affixes will be selected first' : '點擊切換，抽到偏好詞綴優先選取';
     const resetBtnText = isEn ? '⚡ Reset Defaults' : '⚡ 恢復預設';
@@ -7894,38 +8733,41 @@ function openItemsModal() {
           box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
         }
         .ro-modal-footer {
-          padding: 10px 18px;
-          background: #1e293b;
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
+          padding: 12px 18px;
+          background: rgba(15, 23, 42, 0.9);
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
           display: flex;
           justify-content: space-between;
           align-items: center;
         }
         .ro-modal-footer-summary {
-          font-size: 12px;
-          color: #cbd5e1;
+          font-size: 11px;
+          color: #94a3b8;
+        }
+        .ro-modal-footer-summary b {
+          color: #38bdf8;
         }
         .ro-modal-btn-primary {
-          background: #0ea5e9;
-          color: white;
+          background: #0284c7;
           border: none;
+          color: white;
           padding: 6px 16px;
           border-radius: 6px;
-          font-weight: 600;
-          font-size: 12px;
           cursor: pointer;
+          font-size: 12px;
+          font-weight: 600;
         }
         .ro-modal-btn-primary:hover {
-          background: #0284c7;
+          background: #0369a1;
         }
         .ro-modal-btn-reset {
           background: transparent;
+          border: 1px solid #64748b;
           color: #94a3b8;
-          border: 1px solid rgba(255,255,255,0.15);
-          padding: 5px 12px;
+          padding: 6px 12px;
           border-radius: 6px;
-          font-size: 11px;
           cursor: pointer;
+          font-size: 12px;
         }
         .ro-modal-btn-reset:hover {
           color: white;
@@ -7934,8 +8776,13 @@ function openItemsModal() {
       </style>
 
       <div class="ro-modal-box">
-        <div class="ro-modal-header">
-          ${headerTitle}
+        <div class="ro-modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
+            ${headerTitle}
+            <button type="button" id="ro-modal-job-switch-btn" style="background: rgba(14, 165, 233, 0.2); border: 1px solid #38bdf8; border-radius: 6px; padding: 4px 10px; color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <span>🎭 ${isEn ? 'Switch Class' : '切換職業'} ▾</span>
+            </button>
+          </div>
           <button class="ro-modal-close-btn" id="ro-modal-x-btn">✕</button>
         </div>
         <div class="ro-modal-sub">
@@ -7951,18 +8798,41 @@ function openItemsModal() {
                 <span class="ro-h-slider"></span>
               </label>
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-size: 12px; font-weight: 600; color: #38bdf8;" title="${t('modal_fill_slots_first_tip')}">${t('modal_fill_slots_first')}</span>
-              <label class="ro-h-switch" style="transform: scale(0.85); transform-origin: left center;">
-                <input type="checkbox" id="ro-modal-fill-slots-first" ${config.banishOnlyWhenSlotsFull ? 'checked' : ''}>
-                <span class="ro-h-slider"></span>
-              </label>
-            </div>
+
           </div>
 
-          <div style="font-size: 12px; font-weight: 700; color: #38bdf8; margin-bottom: 2px;">
-            ${secSkillTitle}
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="font-size: 12px; font-weight: 700; color: #38bdf8; margin-bottom: 2px;">
+              ${secSkillTitle}
+            </div>
           </div>
+          <!-- 職業切換方塊清單 (點擊切換職業按鈕展開) -->
+          <div id="ro-modal-job-drawer" style="display: none; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 10px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
+            <div style="font-size: 10.5px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">🌱 ${isEn ? '1st Classes (Basic)' : '一轉基礎職業'}</div>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;">
+              ${[
+                ['swordsman', '⚔️ 劍士'], ['mage', '🔮 魔法師'], ['archer', '🏹 弓箭手'], ['acolyte', '✝️ 服事'],
+                ['thief', '🗡️ 盜賊'], ['merchant', '💰 商人'], ['taekwon', '🥋 跆拳'], ['ninja', '🥷 忍者'], ['gunslinger', '🔫 神槍手']
+              ].map(([k, name]) => {
+                const isSel = config.selectedJob === k;
+                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#38bdf8' : 'rgba(255,255,255,0.12)'}; background: ${isSel ? 'rgba(56, 189, 248, 0.25)' : 'rgba(30, 41, 59, 0.6)'}; color: ${isSel ? '#38bdf8' : '#cbd5e1'}; text-align: center; white-space: nowrap;">${name}</button>`;
+              }).join('')}
+            </div>
+
+            <div style="font-size: 10.5px; font-weight: 700; color: #a78bfa; margin-bottom: 6px;">⚡ ${isEn ? '2nd Classes (Advanced)' : '二轉進階職業'}</div>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+              ${[
+                ['knight', '🐎 騎士'], ['crusader', '🛡️ 十字軍'], ['wizard', '🧙‍♂️ 巫師'], ['sage', '📖 賢者'],
+                ['hunter', '🦅 獵人'], ['bard', '🎵 詩人/舞孃'], ['priest', '✨ 祭司'], ['monk', '🥋 武僧'],
+                ['assassin', '🗡️ 刺客'], ['rogue', '🎭 流氓'], ['blacksmith', '🔨 鐵匠'], ['alchemist', '🧪 鍊金'],
+                ['star_gladiator', '☀️ 拳聖'], ['soul_linker', '👻 悟靈士']
+              ].map(([k, name]) => {
+                const isSel = config.selectedJob === k;
+                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#a78bfa' : 'rgba(255,255,255,0.12)'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : 'rgba(30, 41, 59, 0.6)'}; color: ${isSel ? '#c084fc' : '#cbd5e1'}; text-align: center; white-space: nowrap;">${name}</button>`;
+              }).join('')}
+            </div>
+          </div>
+          ${tabsHeaderHtml}
           ${skillsHtml}
 
           <div style="font-size: 12px; font-weight: 700; color: #38bdf8; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; display: flex; justify-content: space-between; align-items: baseline;">
@@ -7975,7 +8845,7 @@ function openItemsModal() {
         </div>
         <div class="ro-modal-footer">
           <div class="ro-modal-footer-summary" id="ro-modal-foot-sum">
-            🎯 ${isEn ? 'Focus' : '專注'}: <b>${curCfg.focus.length}</b> ${isEn ? '' : '個'} ｜ 🚫 ${isEn ? 'Banish' : '放逐'}: <b>${curCfg.banish.length}</b> ${isEn ? '' : '個'} ｜ ✨ ${isEn ? 'Affixes' : '詞綴'}: <b>${curAffixes.length}</b> ${isEn ? '' : '項'}
+            ⭐ ${isEn ? 'Preferred' : '優先'}: <b>${curCfg.focus.length}</b> ${isEn ? '' : '個'} ｜ 🚫 ${isEn ? 'Avoid' : '不選'}: <b>${curCfg.banish.length}</b> ${isEn ? '' : '個'} ｜ ✨ ${isEn ? 'Affixes' : '詞綴'}: <b>${curAffixes.length}</b> ${isEn ? '' : '項'}
           </div>
           <div style="display: flex; gap: 8px;">
             <button class="ro-modal-btn-reset" id="ro-modal-reset-btn">${resetBtnText}</button>
@@ -7995,6 +8865,52 @@ function openItemsModal() {
     document.getElementById('ro-modal-x-btn').onclick = closeSkillsModal;
     document.getElementById('ro-modal-done-btn').onclick = closeSkillsModal;
 
+    // Tab 切換監聽 (一轉 / 二轉 / 全部)
+    modal.querySelectorAll('.ro-modal-tab-btn').forEach(tabBtn => {
+      tabBtn.onclick = () => {
+        const tabType = tabBtn.dataset.tab;
+        modal.querySelectorAll('.ro-modal-tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.style.borderColor = 'rgba(255,255,255,0.15)';
+          b.style.background = 'rgba(30, 41, 59, 0.6)';
+          b.style.color = '#94a3b8';
+        });
+        tabBtn.classList.add('active');
+        tabBtn.style.borderColor = '#38bdf8';
+        tabBtn.style.background = 'rgba(56, 189, 248, 0.2)';
+        tabBtn.style.color = '#38bdf8';
+
+        modal.querySelectorAll('.ro-tab-pane').forEach(pane => {
+          pane.style.display = 'none';
+        });
+        const targetPane = modal.querySelector(`.ro-tab-${tabType}`);
+        if (targetPane) {
+          targetPane.style.display = 'flex';
+        }
+      };
+    });
+
+    const modalJobSwitchBtn = document.getElementById('ro-modal-job-switch-btn');
+    const modalJobDrawer = document.getElementById('ro-modal-job-drawer');
+    if (modalJobSwitchBtn && modalJobDrawer) {
+      modalJobSwitchBtn.onclick = () => {
+        const isShown = modalJobDrawer.style.display !== 'none';
+        modalJobDrawer.style.display = isShown ? 'none' : 'block';
+      };
+    }
+
+    modal.querySelectorAll('.ro-modal-job-chip-btn').forEach(btn => {
+      btn.onclick = () => {
+        const newJob = btn.dataset.job;
+        if (newJob && config.selectedJob !== newJob) {
+          config.selectedJob = newJob;
+          saveConfig();
+          renderSkillsModalContent(false);
+          renderJobSkills();
+        }
+      };
+    });
+
     const rarityFirstCb = document.getElementById('ro-modal-rarity-first');
     if (rarityFirstCb) {
       rarityFirstCb.onchange = () => {
@@ -8003,13 +8919,7 @@ function openItemsModal() {
       };
     }
 
-    const fillSlotsFirstCb = document.getElementById('ro-modal-fill-slots-first');
-    if (fillSlotsFirstCb) {
-      fillSlotsFirstCb.onchange = () => {
-        config.banishOnlyWhenSlotsFull = fillSlotsFirstCb.checked;
-        saveConfig();
-      };
-    }
+
 
     document.getElementById('ro-modal-reset-btn').onclick = () => {
       const def = DEFAULT_JOB_SETTINGS[config.selectedJob] || { focus: [], banish: [] };
@@ -8036,6 +8946,7 @@ function openItemsModal() {
       };
     });
 
+    // 綁定各技能 Focus / Normal / Banish 按鈕 (支援在各 Tab 間同步相同技能的勾選狀態)
     modal.querySelectorAll('.ro-modal-skill-row').forEach(row => {
       const skillName = row.dataset.skill;
       const btns = row.querySelectorAll('.ro-modal-btn-act');
@@ -8060,16 +8971,19 @@ function openItemsModal() {
 
           saveConfig();
 
-          btns.forEach(b => {
-            b.className = 'ro-modal-btn-act';
-            if (b.dataset.act === act) {
-              b.classList.add(act === 'focus' ? 'act-focus' : act === 'banish' ? 'act-banish' : 'act-normal');
-            }
+          // 同步更新畫面上所有同名技能 row 的樣式 (因 "全部技能" 分頁亦可能包含該技能)
+          modal.querySelectorAll(`.ro-modal-skill-row[data-skill="${skillName}"]`).forEach(targetRow => {
+            targetRow.querySelectorAll('.ro-modal-btn-act').forEach(b => {
+              b.className = 'ro-modal-btn-act';
+              if (b.dataset.act === act) {
+                b.classList.add(act === 'focus' ? 'act-focus' : act === 'banish' ? 'act-banish' : 'act-normal');
+              }
+            });
           });
 
           const footSum = document.getElementById('ro-modal-foot-sum');
           if (footSum) {
-            footSum.innerHTML = `🎯 ${isEn ? 'Focus' : '專注'}: <b>${cfg.focus.length}</b> ${isEn ? '' : '個'} ｜ 🚫 ${isEn ? 'Banish' : '放逐'}: <b>${cfg.banish.length}</b> ${isEn ? '' : '個'}`;
+            footSum.innerHTML = `⭐ ${isEn ? 'Preferred' : '優先'}: <b>${cfg.focus.length}</b> ${isEn ? '' : '個'} ｜ 🚫 ${isEn ? 'Avoid' : '不選'}: <b>${cfg.banish.length}</b> ${isEn ? '' : '個'} ｜ ✨ ${isEn ? 'Affixes' : '詞綴'}: <b>${curAffixes.length}</b> ${isEn ? '' : '項'}`;
           }
         };
       });
@@ -8108,6 +9022,13 @@ function openItemsModal() {
       levelUpText = isEn ? '⚡ Instant' : '⚡ 立即';
     }
 
+    let modeSpeedText = '';
+    if (!IS_HANS_SERVER) {
+      const modeStr = config.departureMode === 'easy' ? (isEn ? 'Easy' : '簡單') : (isEn ? 'Normal' : '正常');
+      const spdStr = `x${config.departureSpeed || 3}`;
+      modeSpeedText = ` ｜ 🎮 ${modeStr} (${spdStr})`;
+    }
+
     let diffText = '';
     if (config.customDiffEnabled && config.difficulty) {
       if (IS_HANS_SERVER && config.difficulty.tier) {
@@ -8122,7 +9043,7 @@ function openItemsModal() {
     if (IS_HANS_SERVER) {
       return `${stageShort} ｜ ${lapText} ｜ ${levelUpText} ｜ ${diffText}`;
     } else {
-      return `${stageShort} ｜ ${levelUpText} ｜ ${diffText}`;
+      return `${stageShort}${modeSpeedText} ｜ ${levelUpText} ｜ ${diffText}`;
     }
   }
 
@@ -8141,6 +9062,9 @@ function openItemsModal() {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-difficulty-modal';
+      // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
+      modal.addEventListener('mousedown', (e) => e.stopPropagation());
+      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
       document.body.appendChild(modal);
     }
     renderDifficultyModalContent();
@@ -8158,8 +9082,11 @@ function openItemsModal() {
   }
 
   function updateUIElementsFromConfig() {
-    const jobSelect = document.getElementById('ro-h-job');
-    if (jobSelect) jobSelect.value = config.selectedJob || 'swordsman';
+    const jobCurrTitle = document.getElementById('ro-h-job-curr-title');
+    if (jobCurrTitle) {
+      const jInfo = JOB_DATABASE[config.selectedJob];
+      jobCurrTitle.textContent = `${jInfo?.icon || '🎭'} ${jInfo?.name || config.selectedJob}`;
+    }
 
     updateStageSummaryTextView();
   }
@@ -8391,12 +9318,33 @@ function openItemsModal() {
         <div class="ro-diff-body">
           <!-- 1. 目標挑戰關卡與台版周目選擇 -->
           <div>
-            <div class="ro-diff-section-title">
+            <div class="ro-diff-section-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <span>🗺️ ${isEn ? 'Target Stage Selection' : '目標挑戰關卡 (Target Stage)'}</span>
+              <small style="color: #64748b; font-size: 11px;">${isEn ? 'Scroll / Click to select' : '可水平滑動 ｜ 點擊切換關卡'}</small>
             </div>
-            <select class="ro-diff-select-input" id="ro-modal-stage">
-              ${STAGES_CONFIG.map(s => `<option value="${s.id}" ${config.targetStage === s.id ? 'selected' : ''}>${isEn ? (s.en || s.name) : s.name}</option>`).join('')}
-            </select>
+            <div class="ro-diff-stage-cards-container" id="ro-modal-stage-cards" style="display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 10px; scrollbar-width: thin; scroll-behavior: smooth;">
+              ${STAGES_CONFIG.map(s => {
+                const isSelected = config.targetStage === s.id;
+                const isAuto = s.id === 'auto';
+                const isFest = s.id === 'louyang';
+                const borderCol = isSelected ? '#38bdf8' : 'rgba(255, 255, 255, 0.12)';
+                const bgCol = isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.6)';
+                const shadow = isSelected ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none';
+                const titleCol = isSelected ? '#38bdf8' : (isAuto ? '#34d399' : (isFest ? '#fbbf24' : '#f8fafc'));
+                const stageName = isEn ? (s.en || s.name) : s.name;
+                return `
+                  <button type="button" class="ro-stage-card-btn ${isSelected ? 'active' : ''}" data-stage-id="${s.id}" style="flex: 0 0 148px; background: ${bgCol}; border: 1px solid ${borderCol}; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; box-shadow: ${shadow}; transition: all 0.15s ease; outline: none; user-select: none;">
+                    <div style="font-size: 11.5px; font-weight: 700; color: ${titleCol}; line-height: 1.3; word-break: break-word;">
+                      ${stageName}
+                    </div>
+                    <div style="font-size: 10px; color: ${isSelected ? '#93c5fd' : '#94a3b8'}; display: flex; align-items: center; justify-content: space-between; margin-top: auto;">
+                      <span>${isAuto ? '🚀 自動挑戰' : (isFest ? '🏮 活動副本' : '⚔️ 主線地圖')}</span>
+                      <span>${isSelected ? '✔ 已選中' : ''}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
 
             ${IS_HANS_SERVER ? `
             <div style="margin-top: 10px;">
@@ -8457,12 +9405,36 @@ function openItemsModal() {
               </div>
             </div>
 
-            ${IS_HANS_SERVER ? `
+            ${!IS_HANS_SERVER ? `
+            <!-- 國際版專屬：出發模式 (正常/簡單) 與 進場倍速 (x1/x2/x3) -->
+            <div style="margin-top: 10px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
+                <span style="color: #cbd5e1; font-weight: 600;">🎮 ${isEn ? 'Game Mode' : '關卡模式'}</span>
+                <div style="display: flex; gap: 6px;">
+                  <button type="button" id="ro-mode-btn-normal" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'normal' ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${config.departureMode === 'normal' ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${config.departureMode === 'normal' ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">
+                    ${isEn ? 'Normal (Standard Loot)' : '正常 (標準戰利品)'}
+                  </button>
+                  <button type="button" id="ro-mode-btn-easy" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'easy' ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${config.departureMode === 'easy' ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${config.departureMode === 'easy' ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">
+                    ${isEn ? 'Easy (Less Loot)' : '簡單 (戰利品減少)'}
+                  </button>
+                </div>
+              </div>
+
+              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
+                <span style="color: #cbd5e1; font-weight: 600;">⚡ ${isEn ? 'Departure Speed' : '出發倍速'}</span>
+                <div style="display: flex; gap: 6px;">
+                  <button type="button" class="ro-diff-speed-btn" data-speed="1" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 1) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 1) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 1) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x1</button>
+                  <button type="button" class="ro-diff-speed-btn" data-speed="2" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 2) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 2) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 2) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x2</button>
+                  <button type="button" class="ro-diff-speed-btn" data-speed="3" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 3 || !config.departureSpeed) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x3 (推薦)</button>
+                </div>
+              </div>
+            </div>
+            ` : `
             <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8;">
               <input type="checkbox" id="ro-diff-auto-2x" ${config.auto2xSpeed ? 'checked' : ''} style="cursor: pointer; accent-color: #38bdf8;">
               <label for="ro-diff-auto-2x" style="cursor: pointer; color: #38bdf8; font-weight: 600;">⚡ ${isEn ? 'Auto enable 2x speed in solo runs (HANS)' : '單人遠征進場自動開啟 2 倍速 (台版 HANS 專屬)'}</label>
             </div>
-            ` : ''}
+            `}
           </div>
 
           <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 0;">
@@ -8516,6 +9488,34 @@ function openItemsModal() {
               </div>
               ` : ''}
 
+              ${!IS_HANS_SERVER ? `
+              <!-- 國際版 T3 進階挑戰詞綴 (更強首領、復仇、薩滿圖騰、薩滿施法者) -->
+              <div style="margin-top: 12px; padding: 10px 12px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;">
+                <div style="font-size: 11px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+                  <span>💀 ${isEn ? 'Advanced Modifiers (T3 Affixes)' : '進階挑戰詞綴 (T3 勾選項)'}</span>
+                  <small style="color: #64748b; font-size: 10px;">${isEn ? 'Legendary x2 / Relic Drops' : '需 560 裝備分數 · 傳說 ×2'}</small>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="bossUp" ${diff.bossUp ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                    <span><b style="color: #cbd5e1; font-weight: 600;">👑 ${isEn ? 'Stronger Boss' : '更強的首領'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'More HP/DMG, new attack' : '更多血量傷害與新招式'}</small></span>
+                  </label>
+                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="revenge" ${diff.revenge ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                    <span><b style="color: #cbd5e1; font-weight: 600;">💀 ${isEn ? 'Revenge' : '復仇'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Death heals/buffs nearby' : '死亡時治療強化周圍怪物'}</small></span>
+                  </label>
+                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="totem" ${diff.totem ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                    <span><b style="color: #cbd5e1; font-weight: 600;">🗿 ${isEn ? 'Shaman Totem' : '薩滿圖騰'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Totem buffs mobs every 10s' : '每 10 秒強化所有怪物'}</small></span>
+                  </label>
+                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="caster" ${diff.caster ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                    <span><b style="color: #cbd5e1; font-weight: 600;">🔮 ${isEn ? 'Shaman Caster' : '薩滿施法者'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Constantly casts on player' : '薩滿不停對玩家施放技能'}</small></span>
+                  </label>
+                </div>
+              </div>
+              ` : ''}
+
               <!-- 快捷難度預設按鈕 -->
               <div class="ro-diff-presets">
                 <button type="button" class="ro-diff-preset-btn" data-preset="standard">🛡️ ${isEn ? 'Standard (100% all)' : '預設標準 (全100%)'}</button>
@@ -8532,18 +9532,39 @@ function openItemsModal() {
       </div>
     `;
 
-    // 關卡與周目事件監聽
-    const stageSelModal = document.getElementById('ro-modal-stage');
-    if (stageSelModal) {
-      stageSelModal.onchange = () => {
-        config.targetStage = stageSelModal.value;
+    // 關卡卡片點擊切換事件監聽
+    modal.querySelectorAll('.ro-stage-card-btn').forEach(cardBtn => {
+      cardBtn.onclick = () => {
+        const stageId = cardBtn.dataset.stageId;
+        if (!stageId) return;
+        config.targetStage = stageId;
         if (config.targetStage === 'louyang') {
           config.autoFestival = !IS_HANS_SERVER;
         } else {
           config.autoFestival = false;
         }
+        saveConfig();
+        updateStageSummaryTextView();
+
+        // 即時刷新所有關卡卡片外觀
+        modal.querySelectorAll('.ro-stage-card-btn').forEach(btn => {
+          const isTarget = btn.dataset.stageId === stageId;
+          const isAuto = btn.dataset.stageId === 'auto';
+          const isFest = btn.dataset.stageId === 'louyang';
+          btn.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255, 255, 255, 0.12)';
+          btn.style.background = isTarget ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.6)';
+          btn.style.boxShadow = isTarget ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none';
+          const nameEl = btn.querySelector('div:first-child');
+          if (nameEl) {
+            nameEl.style.color = isTarget ? '#38bdf8' : (isAuto ? '#34d399' : (isFest ? '#fbbf24' : '#f8fafc'));
+          }
+          const statusEl = btn.querySelector('div:last-child span:last-child');
+          if (statusEl) {
+            statusEl.textContent = isTarget ? '✔ 已選中' : '';
+          }
+        });
       };
-    }
+    });
 
     const lapSelModal = document.getElementById('ro-modal-lap');
     if (lapSelModal) {
@@ -8607,6 +9628,42 @@ function openItemsModal() {
       };
     }
 
+    const btnNormal = document.getElementById('ro-mode-btn-normal');
+    const btnEasy = document.getElementById('ro-mode-btn-easy');
+    if (btnNormal && btnEasy) {
+      btnNormal.onclick = () => {
+        config.departureMode = 'normal';
+        btnNormal.style.borderColor = '#38bdf8';
+        btnNormal.style.background = 'rgba(56, 189, 248, 0.3)';
+        btnNormal.style.color = '#38bdf8';
+        btnEasy.style.borderColor = 'rgba(255,255,255,0.15)';
+        btnEasy.style.background = 'rgba(0,0,0,0.3)';
+        btnEasy.style.color = '#94a3b8';
+      };
+      btnEasy.onclick = () => {
+        config.departureMode = 'easy';
+        btnEasy.style.borderColor = '#38bdf8';
+        btnEasy.style.background = 'rgba(56, 189, 248, 0.3)';
+        btnEasy.style.color = '#38bdf8';
+        btnNormal.style.borderColor = 'rgba(255,255,255,0.15)';
+        btnNormal.style.background = 'rgba(0,0,0,0.3)';
+        btnNormal.style.color = '#94a3b8';
+      };
+    }
+
+    modal.querySelectorAll('.ro-diff-speed-btn').forEach(btn => {
+      btn.onclick = () => {
+        const spd = parseInt(btn.dataset.speed, 10) || 3;
+        config.departureSpeed = spd;
+        modal.querySelectorAll('.ro-diff-speed-btn').forEach(b => {
+          const isTarget = parseInt(b.dataset.speed, 10) === spd;
+          b.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255,255,255,0.15)';
+          b.style.background = isTarget ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)';
+          b.style.color = isTarget ? '#38bdf8' : '#94a3b8';
+        });
+      };
+    });
+
     if (customCb) {
       customCb.onchange = () => {
         config.customDiffEnabled = customCb.checked;
@@ -8614,6 +9671,16 @@ function openItemsModal() {
         slidersContainer.style.pointerEvents = customCb.checked ? 'auto' : 'none';
       };
     }
+
+    // 國際版 T3 進階挑戰詞綴監聽
+    modal.querySelectorAll('.ro-diff-t3-cb').forEach(cb => {
+      cb.onchange = () => {
+        const key = cb.dataset.t3;
+        if (key && config.difficulty) {
+          config.difficulty[key] = cb.checked;
+        }
+      };
+    });
 
     // 滑桿事件監聽
     modal.querySelectorAll('.ro-diff-slider-input').forEach(slider => {
@@ -8636,19 +9703,25 @@ function openItemsModal() {
       btn.onclick = () => {
         const preset = btn.dataset.preset;
         const currentTier = config.difficulty.tier || 1;
+        const preservedT3 = {
+          bossUp: !!config.difficulty.bossUp,
+          revenge: !!config.difficulty.revenge,
+          totem: !!config.difficulty.totem,
+          caster: !!config.difficulty.caster
+        };
         if (preset === 'standard') {
-          config.difficulty = { count: 1.0, damage: 1.0, hp: 1.0, speed: 1.0, events: 1.0, tier: currentTier };
+          config.difficulty = Object.assign({ count: 1.0, damage: 1.0, hp: 1.0, speed: 1.0, events: 1.0, tier: currentTier }, preservedT3);
         } else if (preset === 'farm') {
           if (IS_HANS_SERVER) {
-            config.difficulty = { count: 5.0, damage: 1.0, hp: 1.0, speed: 1.0, events: 5.0, tier: currentTier };
+            config.difficulty = Object.assign({ count: 5.0, damage: 1.0, hp: 1.0, speed: 1.0, events: 5.0, tier: currentTier }, preservedT3);
           } else {
-            config.difficulty = { count: 2.5, damage: 1.0, hp: 1.0, speed: 1.0, events: 2.0, tier: currentTier };
+            config.difficulty = Object.assign({ count: 2.5, damage: 1.0, hp: 1.0, speed: 1.0, events: 2.0, tier: currentTier }, preservedT3);
           }
         } else if (preset === 'max') {
           if (IS_HANS_SERVER) {
-            config.difficulty = { count: 20.0, damage: 20.0, hp: 20.0, speed: 20.0, events: 20.0, tier: currentTier };
+            config.difficulty = Object.assign({ count: 20.0, damage: 20.0, hp: 20.0, speed: 20.0, events: 20.0, tier: currentTier }, preservedT3);
           } else {
-            config.difficulty = { count: 3.5, damage: 1.75, hp: 2.5, speed: 1.75, events: 2.5, tier: currentTier };
+            config.difficulty = Object.assign({ count: 3.5, damage: 1.75, hp: 2.5, speed: 1.75, events: 2.5, tier: currentTier }, preservedT3);
           }
         }
         modal.querySelectorAll('.ro-diff-slider-input').forEach(slider => {
@@ -8684,6 +9757,9 @@ function openItemsModal() {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-history-modal';
+      // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
+      modal.addEventListener('mousedown', (e) => e.stopPropagation());
+      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
       document.body.appendChild(modal);
     }
     renderHistoryModalContent(true);
@@ -9184,6 +10260,26 @@ function openItemsModal() {
     panel.id = 'ro-helper-panel';
     panel.innerHTML = `
       <style>
+        /* 🎰 燈籠節扭蛋動畫極速跳過樣式 */
+        body.ro-skip-fe-anim .fe-reveal .fe-slot {
+          --spin: 0.01s !important;
+          --delay: 0s !important;
+          animation-duration: 0.01s !important;
+          animation-delay: 0s !important;
+          transition: none !important;
+        }
+        body.ro-skip-fe-anim .fe-reel,
+        body.ro-skip-fe-anim .fe-strip,
+        body.ro-skip-fe-anim .fe-break {
+          animation-duration: 0.01s !important;
+          animation-delay: 0s !important;
+          transition: none !important;
+        }
+        body.ro-skip-fe-anim .fe-tap {
+          --done: 0.01s !important;
+          animation-delay: 0s !important;
+        }
+
         #ro-helper-panel {
           position: fixed;
           top: 15px;
@@ -9567,19 +10663,44 @@ function openItemsModal() {
           ${config.enabled ? t('btn_stop') : t('btn_start')}
         </button>
 
-        <div class="ro-h-row">
-          <span class="ro-h-label">${t('current_job')}</span>
-          <select class="ro-h-select" id="ro-h-job" style="width: 155px;">
-            <option value="swordsman" ${config.selectedJob === 'swordsman' ? 'selected' : ''}>⚔️ ${config.lang === 'en' ? 'Swordsman' : '劍士 (Swordsman)'}</option>
-            <option value="mage" ${config.selectedJob === 'mage' ? 'selected' : ''}>🔮 ${config.lang === 'en' ? 'Mage' : '魔法師 (Mage)'}</option>
-            <option value="archer" ${config.selectedJob === 'archer' ? 'selected' : ''}>🏹 ${config.lang === 'en' ? 'Archer' : '弓箭手 (Archer)'}</option>
-            <option value="acolyte" ${config.selectedJob === 'acolyte' ? 'selected' : ''}>✝️ ${config.lang === 'en' ? 'Acolyte' : '服事 (Acolyte)'}</option>
-            <option value="thief" ${config.selectedJob === 'thief' ? 'selected' : ''}>🗡️ ${config.lang === 'en' ? 'Thief' : '盜賊 (Thief)'}</option>
-            <option value="merchant" ${config.selectedJob === 'merchant' ? 'selected' : ''}>💰 ${config.lang === 'en' ? 'Merchant' : '商人 (Merchant)'}</option>
-            <option value="taekwon" ${config.selectedJob === 'taekwon' ? 'selected' : ''}>🥋 ${config.lang === 'en' ? 'Taekwon' : '跆拳少年 (Taekwon)'}</option>
-            <option value="ninja" ${config.selectedJob === 'ninja' ? 'selected' : ''}>🥷 ${config.lang === 'en' ? 'Ninja' : '忍者 (Ninja)'}</option>
-            <option value="gunslinger" ${config.selectedJob === 'gunslinger' ? 'selected' : ''}>🔫 ${config.lang === 'en' ? 'Gunslinger' : '神槍手 (Gunslinger)'}</option>
-          </select>
+        <!-- 🎭 當前職業展示按鈕與快速切換方塊抽屜 -->
+        <div style="background: rgba(30, 41, 59, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 6px 10px;">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <span class="ro-h-label">${t('current_job')}</span>
+            <button type="button" id="ro-h-job-toggle-btn" style="background: rgba(14, 165, 233, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 6px; padding: 4px 10px; color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s ease;">
+              <span id="ro-h-job-curr-title">${JOB_DATABASE[config.selectedJob]?.icon || '🎭'} ${JOB_DATABASE[config.selectedJob]?.name || config.selectedJob}</span>
+              <span id="ro-h-job-arrow" style="font-size: 10px; color: #94a3b8;">▼ 切換</span>
+            </button>
+          </div>
+
+          <!-- 全職業方塊按鈕清單 (點擊展開，無原生下拉失焦縮回問題) -->
+          <div id="ro-h-job-drawer" style="display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255, 255, 255, 0.1); max-height: 220px; overflow-y: auto; scrollbar-width: thin;">
+            <div style="font-size: 10px; font-weight: 700; color: #94a3b8; margin-bottom: 5px;">🌱 ${config.lang === 'en' ? '1st Classes (Basic)' : '一轉基礎職業'}</div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px;">
+              ${[
+                ['swordsman', '⚔️ 劍士'], ['mage', '🔮 魔法師'], ['archer', '🏹 弓箭手'],
+                ['acolyte', '✝️ 服事'], ['thief', '🗡️ 盜賊'], ['merchant', '💰 商人'],
+                ['taekwon', '🥋 跆拳'], ['ninja', '🥷 忍者'], ['gunslinger', '🔫 神槍手']
+              ].map(([k, name]) => {
+                const isSel = config.selectedJob === k;
+                return `<button type="button" class="ro-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 5px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 5px; border: 1px solid ${isSel ? '#38bdf8' : 'rgba(255,255,255,0.1)'}; background: ${isSel ? 'rgba(56, 189, 248, 0.25)' : 'rgba(15, 23, 42, 0.6)'}; color: ${isSel ? '#38bdf8' : '#cbd5e1'}; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${name}</button>`;
+              }).join('')}
+            </div>
+
+            <div style="font-size: 10px; font-weight: 700; color: #a78bfa; margin-bottom: 5px;">⚡ ${config.lang === 'en' ? '2nd Classes (Advanced)' : '二轉進階職業'}</div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;">
+              ${[
+                ['knight', '🐎 騎士'], ['crusader', '🛡️ 十字軍'], ['wizard', '🧙‍♂️ 巫師'],
+                ['sage', '📖 賢者'], ['hunter', '🦅 獵人'], ['bard', '🎵 詩人/舞孃'],
+                ['priest', '✨ 祭司'], ['monk', '🥋 武僧'], ['assassin', '🗡️ 刺客'],
+                ['rogue', '🎭 流氓'], ['blacksmith', '🔨 鐵匠'], ['alchemist', '🧪 鍊金'],
+                ['star_gladiator', '☀️ 拳聖'], ['soul_linker', '👻 悟靈士']
+              ].map(([k, name]) => {
+                const isSel = config.selectedJob === k;
+                return `<button type="button" class="ro-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 5px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 5px; border: 1px solid ${isSel ? '#a78bfa' : 'rgba(255,255,255,0.1)'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : 'rgba(15, 23, 42, 0.6)'}; color: ${isSel ? '#c084fc' : '#cbd5e1'}; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${name}</button>`;
+              }).join('')}
+            </div>
+          </div>
         </div>
 
         <div id="ro-h-job-skills-container"></div>
@@ -9601,10 +10722,11 @@ function openItemsModal() {
         </div>
 
         ${IS_HANS_SERVER ? '' : `
+
         <div class="ro-h-row">
-          <span class="ro-h-label">${t('auto_festival')}</span>
+          <span class="ro-h-label">${t('auto_festival_gacha')}</span>
           <label class="ro-h-switch">
-            <input type="checkbox" id="ro-h-festival" ${config.autoFestival ? 'checked' : ''}>
+            <input type="checkbox" id="ro-h-festival-gacha" ${config.autoFestivalGacha ? 'checked' : ''}>
             <span class="ro-h-slider"></span>
           </label>
         </div>
@@ -9683,7 +10805,7 @@ function openItemsModal() {
                 <option value="member" ${config.partyRole === 'member' ? 'selected' : ''}>${t('role_member')}</option>
               </select>
             </div>
-            
+
             <!-- 隊長邀請名單專用區 -->
             <div id="ro-h-leader-friends-box" style="display: ${config.partyRole === 'leader' ? 'block' : 'none'}; border-top: 1px dashed rgba(255,255,255,0.12); padding-top: 4px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
@@ -9748,21 +10870,7 @@ function openItemsModal() {
           </label>
         </div>
 
-        <div class="ro-h-row">
-          <span class="ro-h-label" title="${t('stealth_pick_tip')}">${t('stealth_pick_card')}</span>
-          <label class="ro-h-switch">
-            <input type="checkbox" id="ro-h-stealth-pick" ${config.stealthCardPicker ? 'checked' : ''}>
-            <span class="ro-h-slider"></span>
-          </label>
-        </div>
-
-        <div class="ro-h-row">
-          <span class="ro-h-label" title="${t('auto_reroll_tip')}">${t('auto_reroll')}</span>
-          <label class="ro-h-switch">
-            <input type="checkbox" id="ro-h-auto-reroll" ${config.autoRerollCards !== false ? 'checked' : ''}>
-            <span class="ro-h-slider"></span>
-          </label>
-        </div>
+        <!-- 智慧重刷與隱藏選卡介面功能已依需求移除以減少冗餘與錯誤可能 -->
 
         <div class="ro-h-row">
           <span class="ro-h-label">${t('pick_delay')}</span>
@@ -9838,7 +10946,44 @@ function openItemsModal() {
     const minBtn = document.getElementById('ro-helper-min-btn');
     const bodyEl = document.getElementById('ro-helper-body');
     const toggleBtn = document.getElementById('ro-h-toggle-btn');
-    const jobSel = document.getElementById('ro-h-job');
+    const jobToggleBtn = document.getElementById('ro-h-job-toggle-btn');
+    const jobDrawer = document.getElementById('ro-h-job-drawer');
+    const jobArrow = document.getElementById('ro-h-job-arrow');
+    const jobCurrTitle = document.getElementById('ro-h-job-curr-title');
+
+    if (jobToggleBtn && jobDrawer) {
+      jobToggleBtn.onclick = () => {
+        const isShown = jobDrawer.style.display !== 'none';
+        jobDrawer.style.display = isShown ? 'none' : 'block';
+        if (jobArrow) jobArrow.textContent = isShown ? '▼ 切換' : '▲ 收合';
+      };
+    }
+
+    panel.querySelectorAll('.ro-job-chip-btn').forEach(chipBtn => {
+      chipBtn.onclick = () => {
+        const newJob = chipBtn.dataset.job;
+        if (!newJob) return;
+        config.selectedJob = newJob;
+        saveConfig();
+
+        // 更新按鈕標題
+        if (jobCurrTitle) {
+          const jInfo = JOB_DATABASE[newJob];
+          jobCurrTitle.textContent = `${jInfo?.icon || '🎭'} ${jInfo?.name || newJob}`;
+        }
+
+        // 高亮當前選中的 chip
+        panel.querySelectorAll('.ro-job-chip-btn').forEach(b => {
+          const isTarget = b.dataset.job === newJob;
+          b.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255,255,255,0.1)';
+          b.style.background = isTarget ? 'rgba(56, 189, 248, 0.25)' : 'rgba(15, 23, 42, 0.6)';
+          b.style.color = isTarget ? '#38bdf8' : '#cbd5e1';
+        });
+
+        // 刷新技能清單
+        renderJobSkills();
+      };
+    });
     const stageSel = document.getElementById('ro-h-stage');
     const festivalCb = document.getElementById('ro-h-festival');
     const lobbyCb = document.getElementById('ro-h-lobby');
@@ -9894,21 +11039,17 @@ function openItemsModal() {
     // 關卡、周目、升級方式與開箱排程已統一移至彈窗管理，即時更新摘要卡片
     updateStageSummaryTextView();
 
-    if (festivalCb) {
-      festivalCb.onchange = () => {
-        config.autoFestival = festivalCb.checked;
-        if (config.autoFestival) {
-          config.targetStage = 'louyang';
-          if (stageSel) stageSel.value = 'louyang';
-        } else {
-          if (config.targetStage === 'louyang') {
-            config.targetStage = 'auto';
-            if (stageSel) stageSel.value = 'auto';
-          }
-        }
+    const festivalGachaCb = document.getElementById('ro-h-festival-gacha');
+    if (festivalGachaCb) {
+      festivalGachaCb.onchange = () => {
+        config.autoFestivalGacha = festivalGachaCb.checked;
+        config.festivalGachaSkipAnim = festivalGachaCb.checked;
         saveConfig();
+        showToast(config.autoFestivalGacha ? '🎰 已開啟燈籠節自動扭蛋 (優先 x9 / 極速跳過動畫)' : '🎰 已停用燈籠節自動扭蛋', 2000);
       };
     }
+
+    // 優先循環燈籠節活動已整合至關卡選擇彈窗，由關卡選擇統一指定
 
     lobbyCb.onchange = () => { config.autoSelectLobby = lobbyCb.checked; saveConfig(); };
     resumeCb.onchange = () => { config.autoResume = resumeCb.checked; saveConfig(); };
@@ -10123,24 +11264,7 @@ function openItemsModal() {
     }
 
     pickCb.onchange = () => { config.autoPickCard = pickCb.checked; saveConfig(); };
-    const stealthPickCb = document.getElementById('ro-h-stealth-pick');
-    if (stealthPickCb) {
-      stealthPickCb.onchange = () => {
-        config.stealthCardPicker = stealthPickCb.checked;
-        saveConfig();
-        if (!config.stealthCardPicker) {
-          syncStealthCardPickerUI(false);
-        }
-        updateStatus(stealthPickCb.checked ? '🥷 已啟用隱藏選卡介面 (背景自動選擇)' : '👁️ 已停用隱藏選卡介面');
-      };
-    }
-    if (rerollCb) {
-      rerollCb.onchange = () => {
-        config.autoRerollCards = rerollCb.checked;
-        saveConfig();
-        updateStatus(rerollCb.checked ? '🎲 已開啟無專注智慧重刷 (先單張後全部)' : '⏸️ 已停用自動重刷');
-      };
-    }
+    // 隱藏選卡與智慧重刷綁定已移除
     restartCb.onchange = () => { config.autoRestart = restartCb.checked; saveConfig(); };
 
     const lootRollCb = document.getElementById('ro-h-loot-roll');
@@ -10176,6 +11300,11 @@ function openItemsModal() {
     // 拖曳功能
     const header = document.getElementById('ro-helper-header');
     let isDragging = false, startX, startY, initLeft, initTop;
+
+    // 🛡️ 阻斷面板內部點擊事件冒泡至外部 Canvas / 全局監聽器，避免遊戲引擎奪取焦點導致下拉選單被關閉
+    panel.addEventListener('mousedown', (e) => e.stopPropagation());
+    panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+
     header.onmousedown = (e) => {
       if (e.target === minBtn || e.target.closest('.ro-h-kofi-header-btn')) return;
       isDragging = true;
@@ -10202,6 +11331,11 @@ function openItemsModal() {
 
   function renderJobSkills() {
     if (!jobSkillsContainer) return;
+    const jobCurrTitle = document.getElementById('ro-h-job-curr-title');
+    if (jobCurrTitle) {
+      const jInfo = JOB_DATABASE[config.selectedJob];
+      jobCurrTitle.textContent = `${jInfo?.icon || '🎭'} ${jInfo?.name || config.selectedJob}`;
+    }
     const job = JOB_DATABASE[config.selectedJob];
     if (!job) {
       jobSkillsContainer.innerHTML = '';
@@ -10242,8 +11376,8 @@ function openItemsModal() {
           ${btnSkillsText}
         </button>
         <div style="font-size: 11px; color: #cbd5e1; line-height: 1.5; background: rgba(0,0,0,0.25); padding: 5px 8px; border-radius: 4px;">
-          <span style="color: #34d399; font-weight: 600;">🎯 ${isEn ? 'Skill Focus' : '技能專注'} (${focusCount}${isEn ? '' : '個'})：</span>${(curCfg.focus || []).join(isEn ? ', ' : '、') || noneText}<br>
-          <span style="color: #f87171; font-weight: 600;">🚫 ${isEn ? 'Skill Banish' : '技能放逐'} (${banishCount}${isEn ? '' : '個'})：</span>${(curCfg.banish || []).join(isEn ? ', ' : '、') || noneText}<br>
+          <span style="color: #34d399; font-weight: 600;">⭐ ${isEn ? 'Preferred' : '技能優先'} (${focusCount}${isEn ? '' : '個'})：</span>${(curCfg.focus || []).join(isEn ? ', ' : '、') || noneText}<br>
+          <span style="color: #f87171; font-weight: 600;">🚫 ${isEn ? 'Avoid' : '不選技能'} (${banishCount}${isEn ? '' : '個'})：</span>${(curCfg.banish || []).join(isEn ? ', ' : '、') || noneText}<br>
           <span style="color: #38bdf8; font-weight: 600;">✨ ${isEn ? 'Preferred Affixes' : '偏好詞綴'} (${curAffixes.length}${isEn ? '' : '項'})：</span>${affixBadges}
         </div>
 
@@ -10289,8 +11423,13 @@ function openItemsModal() {
   });
 
   window.addEventListener('blur', () => {
-    if (config.autoResume) {
-      setTimeout(handlePause, 150);
+    // 🛡️ 當使用者正在操作面板或下拉選單時，嚴格禁止在 blur 時自動點擊暫停恢復，防止奪走焦點縮回選單
+    if (config.autoResume && !isUserInteractingWithHelper()) {
+      setTimeout(() => {
+        if (!isUserInteractingWithHelper()) {
+          handlePause();
+        }
+      }, 150);
     }
   });
 
@@ -10346,7 +11485,7 @@ function openItemsModal() {
   // ==========================================
   function init() {
     console.log(`%c[RO Controller v${SCRIPT_VERSION}] 控制中心載入成功 (預設待命未啟動)！`, 'color: #10b981; font-weight: bold;');
-    
+
     const startControllerUI = () => {
       createFloatingPanel();
       // 首次載入或未確認過技能時，自動彈出技能專注與放逐設定視窗供玩家即時勾選
