@@ -1,23 +1,14 @@
-// ==UserScript==
-// @name         RO Survivors 控制中心 (RO Controller)
-// @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.12
-// @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容 HANS 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、自動拾取走位與多國語言支援
-// @author       Martian Rabbit
-// @homepage     https://github.com/hijacker4163/ro-survivors-helper
-// @supportURL   https://ko-fi.com/martianrabbit
-// @match        https://ro-survivors.com/*
-// @match        https://ro.hans-webgametw.com/*
-// @match        http://localhost:*/*
-// @match        http://127.0.0.1:*/*
-// @grant        none
-// @run-at       document-start
-// ==/UserScript==
-
+/**
+ * RO Survivors Helper - 控制台直接執行版本 (Console Script)
+ * 版本: 2.0.13
+ * 
+ * 使用方式：
+ * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
+ */
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.12';
+  const SCRIPT_VERSION = '2.0.13';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -1382,7 +1373,7 @@
       auto_movement: '🏃 戰鬥自動走位 (智慧拾取/風箏)',
       auto_movement_tip: '戰鬥中自動尋路拾取地面掉落之磁鐵、金寶箱、卡片、神裝、寵物蛋、緊急吃肉求生，無寶物時智慧防守或拉打風箏 (預設開啟)',
       movement_mode: '走位模式：',
-      mode_smart_loot: '💰 智慧拾荒 (有寶物才撿，拾畢蓄力回血)',
+      mode_smart_loot: '🏃 智慧走位 (避群/躲招/低血尋肉/首領輸出)',
       mode_orbital: '🌀 圓周風箏 (繞圈拉打，兼顧拾寶)',
       mode_stationary_defense: '🛡️ 定點防守 (原地蓄力，僅吃肉救命)',
       kiting_radius: '風箏半徑：',
@@ -1524,7 +1515,7 @@
       auto_movement: '🏃 Battle Auto-Movement (Smart Loot & Kite)',
       auto_movement_tip: 'Automatically move to collect magnets, chests, cards, gear, pet eggs, eat meat when low HP, and kite/hold position (Default: Enabled)',
       movement_mode: 'Movement Mode:',
-      mode_smart_loot: '💰 Smart Loot (Collect items, rest for HP regen)',
+      mode_smart_loot: '🏃 Smart Movement (Avoid swarms/skills, meat rescue, boss DPS)',
       mode_orbital: '🌀 Orbital Kiting (Circle kite & collect)',
       mode_stationary_defense: '🛡️ Stationary Defense (Stand still, eat meat)',
       kiting_radius: 'Kiting Radius:',
@@ -2042,6 +2033,15 @@
     departureMode: 'normal',   // 🎮 關卡模式 (國際版: 'normal' 正常 data-easy="0" / 'easy' 簡單 data-easy="1")
     departureSpeed: 3,         // ⚡ 出發倍速 (國際版: 1/2/3 data-speed="1/2/3"；台版專屬戰鬥 2x)
     auto2xSpeed: true,        // ⚡ 單人進場自動開啟最高倍速 (台版 2x / 國際版 3x，預設開啟)
+    // ⚙️ 官方原生自動輔助功能 (Native Automations)
+    nativeAutoSkill: false,    // 國際版原生：自動技能 (按 pk-bar 自動技能)
+    nativeAutoChest: false,    // 國際版原生：自動寶箱 (按 pk-bar 自動寶箱)
+    hansAutoPick: false,       // 台版 HANS 原生：我很強，自動選 (#fp-auto / #fp-check-auto)
+    hansFastFlip: false,       // 台版 HANS 原生：翻牌特效關閉 (#fp-fast / #fp-check)
+    hansSaveCards: false,      // 台版 HANS 原生：保存升級選卡 (#sv-check)
+    hansSaveChests: false,     // 台版 HANS 原生：保存寶箱 (#sv-check-ch)
+    hansCompactDrop: false,    // 台版 HANS 原生：精簡掉落顯示 (#lu-p-compact)
+    hansHideGround: false,     // 台版 HANS 原生：隱藏地上掉落物 (#lu-p-hide)
     customDiffEnabled: false, // 是否自訂關卡難度 (出發確認時自動同步)
     difficulty: {
       count: 1.0,             // 敵人數量 (國際版 1.0~3.5 / 台版 HANS 1.0~20.0 即 100%~2000%)
@@ -2083,6 +2083,9 @@
         // 依使用者需求：每次重整網頁時，統計數據 (進圖、通關、失敗、中斷) 自動重置為 0，保持當前會話全新統計
         merged.stats = Object.assign({}, defaultConfig.stats);
 
+        for (const k of ['nativeAutoSkill', 'nativeAutoChest', 'hansAutoPick', 'hansFastFlip', 'hansSaveCards', 'hansSaveChests', 'hansCompactDrop', 'hansHideGround']) {
+          if (typeof merged[k] !== 'boolean') merged[k] = false;
+        }
         if (typeof merged.partyEnabled !== 'boolean') {
           merged.partyEnabled = Boolean(merged.autoReParty || merged.autoAcceptPartyCheck);
         }
@@ -2922,22 +2925,11 @@
       const actId = btn.getAttribute('data-act');
       const actKey = actId ? `${actId}_${cardName}` : null;
       if (attemptedSet && actKey && attemptedSet.has(actKey)) continue;
+      // 嚴格檢驗：必須明確是放逐按鈕 (isBanishActButton)，且絕不能是重抽按鈕！
       if (isBanishActButton(btn) && !btn.disabled && !btn.classList.contains('disabled')) {
         const small = btn.querySelector('small');
         if (small && small.textContent.trim() === '0') continue;
         return btn;
-      }
-    }
-    // 備用語意回退：若該卡有多個特權按鈕，最後一個通常為 Banish
-    if (btns.length >= 2) {
-      const last = btns[btns.length - 1];
-      const actId = last.getAttribute('data-act');
-      const actKey = actId ? `${actId}_${cardName}` : null;
-      if (!attemptedSet || !actKey || !attemptedSet.has(actKey)) {
-        if (!last.disabled && !last.classList.contains('disabled') && !isFocusActButton(last)) {
-          const small = last.querySelector('small');
-          if (!small || small.textContent.trim() !== '0') return last;
-        }
       }
     }
     return null;
@@ -4761,18 +4753,33 @@
 
     const fullCombined = (lowerName + ' ' + lowerText + ' ' + subText + ' ' + linesText).trim();
 
-    // 排除特定非普攻獨立技能 (例如商人的「金錢攻擊」)
-    if (lowerName.includes('金錢攻擊') || lowerText.includes('金錢攻擊') ||
-        lowerName.includes('mammonite') || lowerText.includes('mammonite')) {
+    // 排除特定非普攻獨立技能 (名稱含有「攻擊」但實為獨立主動技能者)
+    const NON_BASIC_ATTACK_SKILLS = [
+      '金錢攻擊', 'mammonite',
+      '聖十字攻擊', 'holy cross',
+      '投擲長矛攻擊', 'spear boomerang',
+      '騎乘攻擊', 'brandish spear',
+      '衝鋒攻擊', 'charge attack',
+      '連刺攻擊', 'pierce',
+      '手推車攻擊', 'cart revolution',
+      '火柱攻擊', 'fire pillar',
+      '強酸攻擊', 'acid terror',
+      '無視體型攻擊', 'weapon perfection',
+      '散彈射擊', 'spread attack',
+      '背刺', '音速投擲', '心靈震波'
+    ];
+    const cleanNameForExclude = lowerName.replace(/\bdeity\b|神祇|deidad/gi, '').trim();
+    const nameAndSubForWeapon = (cleanNameForExclude + ' ' + subText).trim();
+    if (NON_BASIC_ATTACK_SKILLS.some(k => cleanNameForExclude.includes(k) || lowerName.includes(k))) {
       return false;
     }
 
-    // 1. 名稱或內文明確包含普通攻擊 / 普攻關鍵詞 (中/英/西)
-    if (fullCombined.includes('普通攻擊') || fullCombined.includes('普攻') || fullCombined.includes('基本攻擊') ||
-        fullCombined.includes('basic attack') || fullCombined.includes('normal attack') ||
-        fullCombined.includes('ataque básico') || fullCombined.includes('ataque basico') ||
-        fullCombined.includes('ataque normal') || fullCombined.includes('ataques básicos') ||
-        fullCombined.includes('ataques basicos')) {
+    // 1. 名稱或副標題明確包含普通攻擊 / 普攻關鍵詞 (中/英/西)，不掃描技能效果敘述 (.pk-lines) 避免誤判其他技能
+    if (nameAndSubForWeapon.includes('普通攻擊') || nameAndSubForWeapon.includes('普攻') || nameAndSubForWeapon.includes('基本攻擊') ||
+        nameAndSubForWeapon.includes('basic attack') || nameAndSubForWeapon.includes('normal attack') ||
+        nameAndSubForWeapon.includes('ataque básico') || nameAndSubForWeapon.includes('ataque basico') ||
+        nameAndSubForWeapon.includes('ataque normal') || nameAndSubForWeapon.includes('ataques básicos') ||
+        nameAndSubForWeapon.includes('ataques basicos')) {
       return true;
     }
 
@@ -4781,23 +4788,22 @@
 
     // 2.1 武器普攻精準模式 A：「攻擊/Attack/Ataque」後接符號或直接接武器名稱 (例如「攻擊：雙手長矛」、「攻擊:雙手長矛」、「攻擊 雙手長矛」、「攻擊(雙手長矛)」、「攻擊【雙手長矛】」)
     const pAttackWeapon = new RegExp('(?:攻擊|attack|ataque)[\\s:：·\\-\\—–\\/\\[\\]\\(\\)（）【】「」『』|~_]*' + WEAPON_REG, 'i');
-    if (pAttackWeapon.test(fullCombined)) {
+    if (pAttackWeapon.test(nameAndSubForWeapon)) {
       return true;
     }
 
     // 2.2 武器普攻精準模式 B：武器名稱後接「攻擊/普攻/Attack/Ataque」(例如「雙手長矛攻擊」、「雙手長矛：攻擊」、「長矛普攻」)
     const pWeaponAttack = new RegExp(WEAPON_REG + '[\\s:：·\\-\\—–\\/\\[\\]\\(\\)（）【】「」『』|~_]*(?:攻擊|普攻|attack|ataque)(?![力速度範圍百分比])', 'i');
-    if (pWeaponAttack.test(fullCombined)) {
+    if (pWeaponAttack.test(nameAndSubForWeapon)) {
       return true;
     }
 
-    // 3. 通用前綴模式：匹配任何包含「攻擊：」、「攻擊:」、「攻擊 -」、「攻擊 ·」、「攻擊/」、「[攻擊]」、「【攻擊】」或英文 Attack:/Ataque: 等格式
-    // 透過非貪婪與前瞻正則，防禦料理/純數值詞條（如排除「物理攻擊」、「魔法攻擊」、「攻擊力 +10」、「攻擊速度 +15%」）
-    const pAttackPrefix = /(?:^|[^物魔遠近物理魔法])(?:攻擊|attack|ataque)[\s:：·\-\—–\/\[\]\(\)（）【】「」『』|~_]+/i;
-    const matchPrefix = pAttackPrefix.exec(fullCombined);
+    // 3. 通用前綴模式：僅比對卡片名稱本體開頭之「攻擊：」「攻擊:」「Attack:」「Ataque:」等格式，防止主動技能結尾的「...攻擊 Deity」誤判
+    const pAttackPrefix = /^(?:\[|【|「)?(?:攻擊|attack|ataque)[\s:：·\-\—–\/\]\)】」|~_]+/i;
+    const matchPrefix = pAttackPrefix.exec(cleanNameForExclude);
     if (matchPrefix) {
       // 檢查緊接在攻擊符號後面的內容，若非純數值加成詞（力/速度/範圍/百分比/+數字），即判定為普攻卡
-      const afterStr = fullCombined.slice(matchPrefix.index + matchPrefix[0].length).trim();
+      const afterStr = cleanNameForExclude.slice(matchPrefix.index + matchPrefix[0].length).trim();
       if (!/^(?:\+|\d|力|速度|範圍|百分比|增加|提升|加成)/.test(afterStr)) {
         return true;
       }
@@ -5109,11 +5115,7 @@
       const luSockets = document.getElementById('lu-sockets');
       if (luSockets && !luSockets.classList.contains('hidden') && luSockets.style.display !== 'none') {
         const text = luSockets.textContent || '';
-        // 出現 "Huecos llenos: ya solo puedes mejorar estas." 或中文「滿」字樣
-        if (/llenos|lleno|滿|full|ya solo puedes mejorar/i.test(text)) {
-          return true;
-        }
-        // 解析比例，如 Habilidades 3/4 或 4/4
+        // 優先精確解析比例：例如 "技能 3/4" 或 "Habilidades 4/4"
         const match = text.match(/(?:Habilidades|Skills|技能)?\s*(\d+)\s*\/\s*(\d+)/i);
         if (match) {
           const cur = parseInt(match[1], 10);
@@ -5122,25 +5124,25 @@
             return cur >= max;
           }
         }
-        // 統計 #lu-sockets 內實際非空的技能槽位數
-        const skillSockets = luSockets.querySelectorAll('.skill-slot:not(.empty), .socket:not(.empty):not(.item)');
-        if (skillSockets.length >= 4) {
+
+        // 明確出現全滿提示語
+        if (/Huecos llenos|ya solo puedes mejorar|技能欄已滿|技能槽位已滿/i.test(text)) {
           return true;
         }
-        if (skillSockets.length > 0 && skillSockets.length < 4) {
-          return false;
+
+        // 統計 #lu-sockets 內實際非空的技能槽位數 (排除 basic 普通攻擊槽與 empty 槽)
+        const filledSlots = luSockets.querySelectorAll('.skill-slot:not(.empty):not(.basic)');
+        if (filledSlots.length > 0) {
+          return filledSlots.length >= 4;
         }
       }
 
-      // 3. 備援檢測：主畫面底部 HUD #skillbar 中已擁有的主動技能數
+      // 3. 備援檢測：主畫面底部 HUD #skillbar 中已擁有的主動技能數 (排除普攻 basic 與空格)
       const skillbar = document.getElementById('skillbar');
       if (skillbar) {
-        const skills = skillbar.querySelectorAll('.skill-slot:not(.empty):not(.basic), [data-skill]');
-        if (skills.length >= 4) {
-          return true;
-        }
-        if (skills.length > 0 && skills.length < 4) {
-          return false;
+        const skills = skillbar.querySelectorAll('.skill-slot:not(.empty):not(.basic)');
+        if (skills.length > 0) {
+          return skills.length >= 4;
         }
       }
     } catch (e) {
@@ -5156,38 +5158,11 @@
   function isFocusBuildFormed(focusList) {
     if (!focusList || focusList.length === 0) return false;
     try {
-      // 1. 取得當前已學習的技能數量
-      let learnedCount = 0;
-      const luSockets = document.getElementById('lu-sockets');
-      if (luSockets && !luSockets.classList.contains('hidden') && luSockets.style.display !== 'none') {
-        const text = luSockets.textContent || '';
-        const match = text.match(/(?:Habilidades|Skills|技能)?\s*(\d+)\s*\/\s*(\d+)/i);
-        if (match) {
-          learnedCount = parseInt(match[1], 10) || 0;
-        } else {
-          const filled = luSockets.querySelectorAll('.skill-slot:not(.empty), .socket:not(.empty)');
-          if (filled.length > 0) learnedCount = filled.length;
-        }
+      // 技能槽位若還有空位，絕不視為已滿槽，必須優先填滿技能格！
+      if (!areSkillSlotsFull()) {
+        return false;
       }
-
-      if (!learnedCount) {
-        const skillbar = document.getElementById('skillbar');
-        if (skillbar) {
-          const filled = skillbar.querySelectorAll('.skill-slot:not(.empty):not(.basic), [data-skill]');
-          learnedCount = filled.length;
-        }
-      }
-
-      // 情況 A：已學技能數量已達到或超越專注技能總數 (例如三導管 3 招，且目前已學 3 個技能)
-      if (learnedCount >= focusList.length && focusList.length > 0) {
-        return true;
-      }
-
-      // 情況 B：比對槽位文字與圖標
-      const allSockets = document.querySelectorAll('#lu-sockets .skill-slot:not(.empty), #lu-sockets .socket:not(.empty), #skillbar .skill-slot:not(.empty):not(.basic), #skillbar [data-skill]');
-      if (allSockets.length >= focusList.length && focusList.length > 0) {
-        return true;
-      }
+      return true;
     } catch (e) {
       console.warn('[RO Controller] isFocusBuildFormed 檢測異常:', e);
     }
@@ -5823,16 +5798,22 @@
 
       if (!slotsFull) {
         // ==========================================
-        // 【狀況 A】：技能槽未選滿 (槽位 < 4) ➔ 情境 2
-        // 核心方針：先鋪滿技能槽！
-        // 出現優先與正常時，先選正常技能開槽；剔除不選；同定義比級別再比詞綴
+        // 【狀況 A】：技能槽未選滿 (槽位 < 4)
+        // 核心方針：必須絕對優先填滿技能槽！
+        // 1. 若卡片為新技能 (.pk-ribbon) 或開槽技能：最高優先級 (50,000,000 分階層)！
+        // 2. 專注技能 (preferred)：超高優先 (20,000,000 分階層)
+        // 3. 正常技能 (normal)：次之 (10,000,000 分階層)
+        // 4. 不選技能 (excluded)：墊底負分 (-10,000,000 分)
         // ==========================================
-        if (category === 'normal') {
-          score = 10000000 + subScore; // 正常技能最優先 (10,000,000 分階層)
+        const hasRibbon = !!card.querySelector('.pk-ribbon') || (card.textContent || '').includes('Nuevo') || (card.textContent || '').includes('新');
+        if (hasRibbon && category !== 'excluded') {
+          score = 50000000 + (category === 'preferred' ? 5000000 : 0) + subScore; // 🌟 優先選新技能開槽填滿 4 格！
         } else if (category === 'preferred') {
-          score = 5000000 + subScore;  // 優先技能次之 (5,000,000 分階層)
+          score = 20000000 + subScore;
+        } else if (category === 'normal') {
+          score = 10000000 + subScore;
         } else {
-          score = -10000000 + rarity * 10; // 不選技能墊底 (-10,000,000 分)
+          score = -10000000 + rarity * 10; // 不選技能墊底
         }
       } else {
         // ==========================================
@@ -5937,6 +5918,92 @@
     }
   }
 
+
+  /**
+   * 判定目前 #picker 是否為「Lv 20 技能神祇 (Skill Deity)」選擇視窗
+   * 嚴格區隔寶箱內的裝備型神祇 (例如堡壘神祇)，避免互相干擾
+   */
+  function isSkillDeityScreen(cards) {
+    const pickerTitle = (document.getElementById('pk-title')?.textContent || '').toLowerCase();
+    const pickerSub = (document.getElementById('pk-sub')?.textContent || '').toLowerCase();
+    const luSockets = (document.getElementById('lu-sockets')?.textContent || '').toLowerCase();
+
+    // 若標題為寶箱或插槽列為道具，必非 Lv 20 技能神祇
+    if (pickerTitle.includes('寶箱') || pickerTitle.includes('chest') || pickerTitle.includes('cofre') ||
+        luSockets.includes('道具') || luSockets.includes('objetos')) {
+      return false;
+    }
+
+    if (pickerTitle.includes('elige tu deity') || pickerTitle.includes('choose your deity') ||
+        pickerTitle.includes('選擇你的神祇') || pickerTitle.includes('選擇神祇') ||
+        pickerTitle.includes('deity') ||
+        pickerSub.includes('solo una: sube un rango') || pickerSub.includes('sube un rango cada')) {
+      return true;
+    }
+
+    if (Array.isArray(cards) && cards.length > 0) {
+      return cards.some(c => {
+        const b = (c.querySelector('.pk-badge')?.textContent || '').toLowerCase();
+        const n = (c.querySelector('.pk-name')?.textContent || '').toLowerCase();
+        return b.includes('deity') || b.includes('神祇') || n.includes('deity') || n.includes('神祇');
+      });
+    }
+    return false;
+  }
+
+  /**
+   * 精準比對 Lv 20 技能神祇偏好卡片：
+   * 1. 優先比對當前職業設定，若為二轉職業且尚未設定則自動回退參考對應一轉基礎職業之順位。
+   * 2. 僅以卡片標題 (.pk-name，移除 Deity/神祇 後綴) 與英文別名進行比對，嚴禁搜尋技能敘述 (.pk-lines)，
+   *    徹底杜絕例如「霸體 Deity」敘述內提到「挑釁」而被誤選的 Bug！
+   */
+  function findPreferredDeityCard(cards, jobKey) {
+    if (!Array.isArray(cards) || cards.length === 0) return { card: null, index: 0, matchedPref: null };
+
+    let prefList = getSkillDeityPreferences(jobKey);
+    if ((!prefList || prefList.length === 0) && JOB_DATABASE[jobKey]?.base) {
+      prefList = getSkillDeityPreferences(JOB_DATABASE[jobKey].base);
+    }
+
+    const allJobSkills = getJobSkills(jobKey);
+
+    for (const prefSkill of prefList) {
+      const skillObj = allJobSkills.find(s => s.name === prefSkill || s.en === prefSkill);
+      const normPrefZh = normalizeTextForMatch(prefSkill).replace(/\s+/g, '');
+      const normPrefEn = skillObj?.en ? normalizeTextForMatch(skillObj.en).replace(/\s+/g, '') : '';
+      const isBasicAttackPref = prefSkill === '普通攻擊' || prefSkill === '攻擊' ||
+        normPrefZh === '普通攻擊' || normPrefZh === '攻擊' ||
+        normPrefZh === 'basicattack' || normPrefZh === 'attack' || normPrefZh === 'ataque';
+
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const rawName = (card.querySelector('.pk-name')?.textContent || '').trim();
+        const rawText = card.textContent || '';
+        // 僅清理卡片名稱本身，移除 Deity / 神祇 / Deidad 等後綴字樣
+        const strippedName = rawName.replace(/\bdeity\b|神祇|deidad/gi, '').trim();
+        const normCleanName = normalizeTextForMatch(strippedName).replace(/\s+/g, '');
+
+        if (isBasicAttackPref) {
+          const isBasicMatch = isBasicAttackCard(rawText, rawName, card) ||
+            normCleanName === '攻擊' || normCleanName === '普通攻擊' ||
+            normCleanName === '普攻' || normCleanName === 'attack' ||
+            normCleanName === 'basicattack' || normCleanName === 'ataque';
+          if (isBasicMatch) {
+            return { card, index: i, matchedPref: prefSkill };
+          }
+        } else {
+          const hitZh = normPrefZh && (normCleanName === normPrefZh || normCleanName.includes(normPrefZh));
+          const hitEn = normPrefEn && (normCleanName === normPrefEn || normCleanName.includes(normPrefEn));
+          if (hitZh || hitEn) {
+            return { card, index: i, matchedPref: prefSkill };
+          }
+        }
+      }
+    }
+
+    return { card: cards[0], index: 0, matchedPref: null };
+  }
+
   function executeCardPick(isFirstAttempt = false) {
     try {
       const picker = document.getElementById('picker');
@@ -5978,73 +6045,47 @@
 
       const pickerTitle = (document.getElementById('pk-title')?.textContent || '').toLowerCase();
       const pickerSub = (document.getElementById('pk-sub')?.textContent || '').toLowerCase();
-      const isSkillDeityPicker = pickerTitle.includes('elige tu deity') ||
-                                 pickerTitle.includes('choose your deity') ||
-                                 pickerTitle.includes('選擇你的神祇') ||
-                                 pickerTitle.includes('選擇神祇') ||
-                                 pickerTitle.includes('deity') ||
-                                 pickerSub.includes('solo una: sube un rango') ||
-                                 pickerSub.includes('sube un rango cada') ||
-                                 pickerSub.includes('rank') ||
-                                 cards.some(c => {
-                                   const b = (c.querySelector('.pk-badge')?.textContent || '').toLowerCase();
-                                   const n = (c.querySelector('.pk-name')?.textContent || '').toLowerCase();
-                                   const t = (c.textContent || '').toLowerCase();
-                                   return b.includes('deity') || b.includes('神祇') || n.includes('deity') || n.includes('神祇') || t.includes('deity');
-                                 });
+      const isSkillDeityPicker = isSkillDeityScreen(cards);
 
       // 👑 國際版專屬：技能神祇加冕 (Skill Deity Selection at Lv 20)
       if (isSkillDeityPicker) {
-        const curJobDeityPref = getSkillDeityPreferences(config.selectedJob);
-        let chosenDeityCard = null;
-        let chosenDeityIdx = 0;
-
-        for (const prefSkill of curJobDeityPref) {
-          const normPref = normalizeTextForMatch(prefSkill);
-          const isBasicAttackPref = prefSkill === '普通攻擊' || prefSkill === '攻擊' || normPref === 'basicattack' || normPref === 'attack' || normPref === 'ataque';
-
-          for (let i = 0; i < cards.length; i++) {
-            const card = cards[i];
-            const rawName = card.querySelector('.pk-name')?.textContent || '';
-            const rawText = card.textContent || '';
-            const normName = normalizeTextForMatch(rawName);
-            const normText = normalizeTextForMatch(rawText);
-
-            // 若偏好為普通攻擊，進行全維度普攻特徵匹配 (包含 攻擊：武器 Deity、Attack/Ataque 等)
-            if (isBasicAttackPref) {
-              const isBasicMatch = isBasicAttackCard(rawText, rawName, card) ||
-                                   normName.includes('攻擊') || normName.includes('普攻') || normName.includes('普通攻擊') ||
-                                   normName.includes('attack') || normName.includes('ataque') ||
-                                   normText.includes('普通攻擊') || normText.includes('普攻') ||
-                                   normText.includes('basic attack') || normText.includes('ataque basico') ||
-                                   (normName.includes('deity') && (normName.includes('攻擊') || normName.includes('attack') || normName.includes('ataque') || normText.includes('普通攻擊')));
-              if (isBasicMatch) {
-                chosenDeityCard = card;
-                chosenDeityIdx = i;
-                break;
-              }
-            } else {
-              // 常規技能神祇匹配
-              if (normName.includes(normPref) || normText.includes(normPref)) {
-                chosenDeityCard = card;
-                chosenDeityIdx = i;
-                break;
-              }
-            }
-          }
-          if (chosenDeityCard) break;
-        }
-
-        // 若偏好神祇皆未匹配，保底選第 1 張神祇
-        if (!chosenDeityCard && cards.length > 0) {
-          chosenDeityCard = cards[0];
-          chosenDeityIdx = 0;
-        }
+        const deityMatch = findPreferredDeityCard(cards, config.selectedJob);
+        const chosenDeityCard = deityMatch.card;
+        const chosenDeityIdx = deityMatch.index;
 
         if (chosenDeityCard) {
-          recordPickHistory('deity', cards, chosenDeityIdx, chosenDeityCard, ['👑 核心技能神祇加冕']);
-          updateStatus(`👑 國際版：為技能 [${chosenDeityCard.querySelector('.pk-name')?.textContent?.trim()}] 加冕專屬神祇！`);
+          const deityCardName = chosenDeityCard.querySelector('.pk-name')?.textContent?.trim() || `#${chosenDeityIdx + 1}`;
+          const matchNote = deityMatch.matchedPref ? `👑 核心技能神祇加冕 (命中: ${deityMatch.matchedPref})` : '👑 核心技能神祇加冕 (無指定命中，保底首張)';
+          recordPickHistory('deity', cards, chosenDeityIdx, chosenDeityCard, [matchNote]);
+          updateStatus(`👑 國際版：為技能 [${deityCardName}] 加冕專屬神祇！`);
+          console.log(`[RO Controller] 👑 Lv20 神祇選擇: [${deityCardName}] (索引: ${chosenDeityIdx}, 命中偏好: ${deityMatch.matchedPref || '保底第1張'})`);
           dispatchCardSelection(chosenDeityCard, chosenDeityIdx, cards.length);
+
+          // 同樣啟動確認重試計時器，確保點擊成功關閉並重置 isPickingCard，避免看門狗逾時誤觸 cards[0]
+          clearPickerRetry();
+          let deityAttempts = 0;
+          pickerRetryTimer = setInterval(() => {
+            deityAttempts++;
+            const p = document.getElementById('picker');
+            if (!p || p.classList.contains('hidden') || deityAttempts > 10) {
+              clearPickerRetry();
+              isPickingCard = false;
+              pickedActionAttempts.clear();
+              cardPickerOpenedAt = 0;
+              if (p && p.classList.contains('hidden')) {
+                config.stats.cardsPicked++;
+                saveConfig();
+                updateUIStats();
+                updateStatus(`✅ 神祇加冕完成: [${deityCardName}]`);
+              }
+              return;
+            }
+            const curCards = Array.from(document.querySelectorAll('#pk-cards .pk-card')).filter(c => !isDecoyElement(c));
+            const retryCard = curCards[chosenDeityIdx] || curCards[0];
+            if (retryCard) {
+              dispatchCardSelection(retryCard, chosenDeityIdx, curCards.length);
+            }
+          }, 300);
           return;
         }
       }
@@ -6169,33 +6210,18 @@
             }
           }
         }
-      } else if (slotsFull) {
-        // 滿槽時檢查是否缺少【優先】技能 (情境 4: 滿槽且無優先時，放逐其一濾牌)
+      } else if (slotsFull && areSkillSlotsFull()) {
+        // 🚨 嚴格限制：僅在技能槽【4 格真正完全填滿】後，才允許放逐不選技能以濾出專注技能！
         const hasPreferredCard = cards.some(c => getSkillCardCategory(c, curFocusList, curBanishList, slotsFull) === 'preferred');
         if (!hasPreferredCard) {
-          // 優先挑選不選技能放逐，若無不選技能則挑選可放逐的普通技能放逐一張
+          // 僅針對明確列在「不選 (excluded)」名單中的技能執行放逐，絕不放逐未選滿的正常技能或誤按重抽！
           let targetBanishCard = null;
           let targetBanishBtn = null;
           let targetCardName = '';
 
-          // 1. 先找不選技能
           for (let i = 0; i < cards.length; i++) {
             const card = cards[i];
             if (getSkillCardCategory(card, curFocusList, curBanishList, slotsFull) === 'excluded') {
-              const bBtn = findBanishButton(card, pickedActionAttempts);
-              if (bBtn && !bBtn.disabled && !bBtn.classList.contains('disabled')) {
-                targetBanishCard = card;
-                targetBanishBtn = bBtn;
-                targetCardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
-                break;
-              }
-            }
-          }
-
-          // 2. 若無不選技能，放逐第一張可放逐的普通技能以等候刷新
-          if (!targetBanishBtn) {
-            for (let i = 0; i < cards.length; i++) {
-              const card = cards[i];
               const bBtn = findBanishButton(card, pickedActionAttempts);
               if (bBtn && !bBtn.disabled && !bBtn.classList.contains('disabled')) {
                 targetBanishCard = card;
@@ -6213,7 +6239,7 @@
             config.stats.banishedSkills = (config.stats.banishedSkills || 0) + 1;
             saveConfig();
             updateUIStats();
-            updateStatus(`🚫 技能已滿且無優先技能，放逐 [${targetCardName}] 等候刷新優先技能...`);
+            updateStatus(`🚫 技能槽已全滿且無優先技能，放逐不選技能 [${targetCardName}]...`);
             console.log(`[RO Controller] 觸發滿槽放逐濾牌 (情境 4): [${targetCardName}]`);
             currentPickActions.push(`🚫 放逐濾牌: [${targetCardName}]`);
             cardPickerOpenedAt = performance.now();
@@ -6322,7 +6348,114 @@
     }
   }
 
+    // ==========================================
+  // 7.0 官方原生自動輔助功能同步 (Native Game Automations Sync)
+  // ==========================================
+  let lastNativeSyncAt = 0;
+
+  /**
+   * 同步遊戲原生提供的自動化與顯示控制項 (國際版 & 台版 HANS)
+   * 包含選卡橫條 (#fp-bar)、暫停面板 (#sv-pause, #fp-pause, #lu-pause) 等
+   */
+  function syncNativeGameOptions() {
+    const now = performance.now();
+    if (now - lastNativeSyncAt < 350) return; // 避免頻繁 DOM 查詢
+    lastNativeSyncAt = now;
+
+    try {
+      if (IS_HANS_SERVER) {
+        // --- 🇹🇼 台版 (HANS) 原生控制項同步 ---
+        // 1. 選卡畫面橫條 (#fp-bar)
+        const fpAuto = document.getElementById('fp-auto');
+        if (fpAuto && fpAuto.checked !== !!config.hansAutoPick) {
+          fpAuto.checked = !!config.hansAutoPick;
+          fpAuto.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const fpFast = document.getElementById('fp-fast');
+        if (fpFast && fpFast.checked !== !!config.hansFastFlip) {
+          fpFast.checked = !!config.hansFastFlip;
+          fpFast.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        // 2. ESC 暫停面板與保存選卡/寶箱控制項
+        const svCheck = document.getElementById('sv-check'); // 保存升級選卡
+        if (svCheck && svCheck.checked !== !!config.hansSaveCards) {
+          svCheck.checked = !!config.hansSaveCards;
+          svCheck.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const svCheckCh = document.getElementById('sv-check-ch'); // 保存寶箱
+        if (svCheckCh && svCheckCh.checked !== !!config.hansSaveChests) {
+          svCheckCh.checked = !!config.hansSaveChests;
+          svCheckCh.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const fpCheck = document.getElementById('fp-check'); // 翻牌特效關閉
+        if (fpCheck && fpCheck.checked !== !!config.hansFastFlip) {
+          fpCheck.checked = !!config.hansFastFlip;
+          fpCheck.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const fpCheckAuto = document.getElementById('fp-check-auto'); // 我很強，自動選
+        if (fpCheckAuto && fpCheckAuto.checked !== !!config.hansAutoPick) {
+          fpCheckAuto.checked = !!config.hansAutoPick;
+          fpCheckAuto.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const luCompact = document.getElementById('lu-p-compact'); // 精簡掉落顯示
+        if (luCompact && luCompact.checked !== !!config.hansCompactDrop) {
+          luCompact.checked = !!config.hansCompactDrop;
+          luCompact.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const luHide = document.getElementById('lu-p-hide'); // 隱藏地上掉落物
+        if (luHide && luHide.checked !== !!config.hansHideGround) {
+          luHide.checked = !!config.hansHideGround;
+          luHide.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      } else {
+        // --- 🌐 國際版 原生自動技能 / 自動寶箱檢測與啟用 ---
+        // (在 handleCardPicker 或 picker 彈出時，由 tryTriggerNativePickerAuto() 即時派發)
+      }
+    } catch (e) {
+      // 忽略非戰鬥中查詢不到 DOM 的偶發錯誤
+    }
+  }
+
+  /**
+   * 國際版專屬：當卡片挑選視窗 (#picker) 出現時，若使用者啟用了原生自動技能或自動寶箱，
+   * 優先點擊底部 #pk-bar 中的原生按鈕 (<button class="pk-act" data-act="bar:1">)
+   * 點擊後遊戲官方原生會自動隨機選取且不暫停遊戲
+   */
+  function tryTriggerNativePickerAuto() {
+    if (IS_HANS_SERVER) return false;
+    const picker = document.getElementById('picker');
+    if (!picker || picker.classList.contains('hidden')) return false;
+
+    const pkBar = document.getElementById('pk-bar');
+    if (!pkBar || pkBar.classList.contains('hidden') || pkBar.offsetParent === null) return false;
+
+    // 👑 保護 Lv 20 技能神祇挑選視窗：絕不交由官方原生「自動技能」亂數隨機選取
+    const visibleCards = Array.from(document.querySelectorAll('#pk-cards .pk-card')).filter(c => !isDecoyElement(c));
+    if (isSkillDeityScreen(visibleCards)) return false;
+
+    const autoBtn = pkBar.querySelector('button[data-act="bar:1"]');
+    if (!autoBtn || autoBtn.disabled || autoBtn.classList.contains('disabled')) return false;
+
+    const btnText = (autoBtn.textContent || '').trim();
+    const isAutoSkillBtn = btnText.includes('自動技能') || btnText.toLowerCase().includes('auto skill');
+    const isAutoChestBtn = btnText.includes('自動寶箱') || btnText.toLowerCase().includes('auto chest');
+
+    if ((isAutoSkillBtn && config.nativeAutoSkill) || (isAutoChestBtn && config.nativeAutoChest)) {
+      console.log(`[RO Controller] ⚡ 觸發國際版官方原生自動按鈕: "${btnText}"`);
+      updateStatus(`⚡ 觸發原生「${btnText}」按鈕...`);
+      if (typeof autoBtn.onclick === 'function') {
+        autoBtn.onclick({ stopPropagation: () => {} });
+      } else {
+        autoBtn.click();
+      }
+      return true;
+    }
+    return false;
+  }
+
   function handleCardPicker() {
+    if (tryTriggerNativePickerAuto()) return;
     if (!config.autoPickCard || isPickingCard) return;
     const picker = document.getElementById('picker');
     if (!picker || picker.classList.contains('hidden')) return;
@@ -7009,11 +7142,20 @@
   function findActiveBoss(game) {
     if (!game) return null;
     try {
-      // 1. 原生首領屬性
-      if (game.boss && !game.boss.dead && game.boss.hp > 0) return game.boss;
-      if (game.curBoss && !game.curBoss.dead && game.curBoss.hp > 0) return game.curBoss;
+      // 1. 原生首領物件指標
+      if (game.boss && !game.boss.dead && (typeof game.boss.hp !== 'number' || game.boss.hp > 0)) return game.boss;
+      if (game.curBoss && !game.curBoss.dead && (typeof game.curBoss.hp !== 'number' || game.curBoss.hp > 0)) return game.curBoss;
+      if (game.currentBoss && !game.currentBoss.dead && (typeof game.currentBoss.hp !== 'number' || game.currentBoss.hp > 0)) return game.currentBoss;
+      if (game.stageBoss && !game.stageBoss.dead && (typeof game.stageBoss.hp !== 'number' || game.stageBoss.hp > 0)) return game.stageBoss;
 
-      // 2. 遍歷敵怪陣列尋找首領
+      // 2. DOM 首領血條檢測 (#boss-bar 不具備 hidden 類別即代表首領當前處於活躍戰鬥中)
+      let isBossBarVisible = false;
+      const bossBarEl = document.getElementById('boss-bar');
+      if (bossBarEl && !bossBarEl.classList.contains('hidden') && bossBarEl.style.display !== 'none') {
+        isBossBarVisible = true;
+      }
+
+      // 3. 遍歷敵怪陣列尋找活躍首領
       const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
       let highestHpBoss = null;
       let maxHpFound = 0;
@@ -7023,9 +7165,10 @@
         if (!em || em.dead || (typeof em.hp === 'number' && em.hp <= 0)) continue;
         const isBoss = Boolean(
           em.boss || em.isBoss || em.kind === 'boss' || em.type === 'boss' ||
-          em.elite || em.isElite || em.kind === 'elite' ||
-          (em.stats && em.stats.boss) || (em.def && em.def.boss) ||
-          (typeof em.maxHp === 'number' && em.maxHp >= 50000)
+          em.elite || em.isElite || em.kind === 'elite' || em.mvp || em.isMvp ||
+          (em.stats && (em.stats.boss || em.stats.elite || em.stats.mvp)) ||
+          (em.def && (em.def.boss || em.def.elite)) ||
+          (typeof em.maxHp === 'number' && em.maxHp >= 40000)
         );
         if (isBoss) {
           const hp = typeof em.hp === 'number' ? em.hp : 1;
@@ -7035,10 +7178,206 @@
           }
         }
       }
-      return highestHpBoss;
+
+      if (highestHpBoss) return highestHpBoss;
+
+      // 若 DOM 首領血條已亮起但屬性尚未匹配，挑選全場血量最高之敵怪作為當前首領
+      if (isBossBarVisible && enemies.length > 0) {
+        let maxHpEnemy = null;
+        let maxEnemyHp = 0;
+        for (let i = 0; i < enemies.length; i++) {
+          const em = enemies[i];
+          if (!em || em.dead || (typeof em.hp === 'number' && em.hp <= 0)) continue;
+          const hp = typeof em.maxHp === 'number' ? em.maxHp : (typeof em.hp === 'number' ? em.hp : 0);
+          if (hp > maxEnemyHp) {
+            maxEnemyHp = hp;
+            maxHpEnemy = em;
+          }
+        }
+        if (maxHpEnemy) return maxHpEnemy;
+      }
+
+      return null;
     } catch (e) {
       return null;
     }
+  }
+
+    /**
+   * ⚠️ 戰鬥危險與威脅感知模組 (Combat Hazards & Mob Swarm Perception)
+   * 掃描全圖地面 AOE、敵怪技能範圍（紅線、紅圈、地面落雷/烈焰/陷阱）、飛行彈幕以及怪群分布
+   */
+  function scanCombatHazards(game) {
+    const hazards = [];
+    if (!game) return hazards;
+
+    // 1. 地面特效 / 技能警示區 (game.fx)
+    // 包含紅圈 (circle)、矩形/紅線 (rect/line/beam)、落雷 (thunder)、地面烈焰等
+    if (Array.isArray(game.fx)) {
+      for (let i = 0; i < game.fx.length; i++) {
+        const fx = game.fx[i];
+        if (!fx || fx.dead) continue;
+        // 月夜貓之鐘有獨立最高權避難處理 (lift === 560)，此處不列入斥力避免干擾避難
+        if (fx.lift === 560) continue;
+
+        let hx = 0, hy = 0, radius = 50, shape = 'circle', weight = 1.0;
+        let valid = false;
+
+        if (fx.anchor && typeof fx.anchor.x === 'number' && typeof fx.anchor.y === 'number') {
+          hx = fx.anchor.x;
+          hy = fx.anchor.y;
+          valid = true;
+        } else if (typeof fx.x === 'number' && typeof fx.y === 'number') {
+          hx = fx.x;
+          hy = fx.y;
+          valid = true;
+        }
+
+        if (valid) {
+          if (typeof fx.radius === 'number' && fx.radius > 0) {
+            radius = fx.radius;
+          } else if (typeof fx.r === 'number' && fx.r > 0) {
+            radius = fx.r;
+          } else if (typeof fx.size === 'number' && fx.size > 0) {
+            radius = fx.size;
+          } else if (typeof fx.width === 'number' && fx.width > 0) {
+            radius = fx.width / 2;
+          } else {
+            radius = 60;
+          }
+
+          if (fx.shape === 'rect' || fx.type === 'line' || fx.type === 'beam' || fx.isBeam || (typeof fx.angle === 'number' && fx.length)) {
+            shape = 'line';
+            weight = 1.5;
+          } else {
+            shape = 'circle';
+            weight = 1.2;
+          }
+
+          hazards.push({
+            type: 'aoe',
+            shape: shape,
+            x: hx,
+            y: hy,
+            radius: Math.max(radius, 40),
+            angle: fx.angle || 0,
+            length: fx.length || (radius * 2),
+            weight: weight
+          });
+        }
+      }
+    }
+
+    // 2. 敵方地面火圈 / 陷阱 / 吸引力場 (game.fireRings, game.traps, game.pulls)
+    const extraGroundFields = [game.fireRings, game.traps, game.pulls, game.dangerZones];
+    for (let f = 0; f < extraGroundFields.length; f++) {
+      const arr = extraGroundFields[f];
+      if (Array.isArray(arr)) {
+        for (let i = 0; i < arr.length; i++) {
+          const zone = arr[i];
+          if (!zone || zone.dead) continue;
+          if (typeof zone.x === 'number' && typeof zone.y === 'number') {
+            hazards.push({
+              type: 'ground_field',
+              shape: 'circle',
+              x: zone.x,
+              y: zone.y,
+              radius: (typeof zone.radius === 'number' ? zone.radius : 60),
+              weight: 1.3
+            });
+          }
+        }
+      }
+    }
+
+    // 3. 敵方發射之危險飛行彈幕 / 拋射物 (game.projectiles / game.bullets)
+    const projArr = Array.isArray(game.projectiles) ? game.projectiles : (Array.isArray(game.bullets) ? game.bullets : []);
+    for (let i = 0; i < projArr.length; i++) {
+      const p = projArr[i];
+      if (!p || p.dead) continue;
+      const isEnemyProj = Boolean(p.enemy || p.fromEnemy || p.isMonster || p.hostile || (p.owner && p.owner !== game.player));
+      if (isEnemyProj && typeof p.x === 'number' && typeof p.y === 'number') {
+        const vx = typeof p.vx === 'number' ? p.vx : 0;
+        const vy = typeof p.vy === 'number' ? p.vy : 0;
+        hazards.push({
+          type: 'projectile',
+          shape: 'circle',
+          x: p.x,
+          y: p.y,
+          vx: vx,
+          vy: vy,
+          radius: (typeof p.radius === 'number' ? p.radius + 20 : 35),
+          weight: 1.0
+        });
+      }
+    }
+
+    return hazards;
+  }
+
+  /**
+   * 🧮 計算候選探針點之危險斥力懲罰分
+   */
+  function evaluateDangerPenalty(px, py, hazards, enemies) {
+    let penalty = 0;
+
+    // 1. 技能危險區斥力 (紅線、紅圈、地面 AOE、彈幕)
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      if (h.shape === 'line') {
+        const cos = Math.cos(h.angle);
+        const sin = Math.sin(h.angle);
+        const dx = px - h.x;
+        const dy = py - h.y;
+        const proj = dx * cos + dy * sin;
+        let lineDist = 0;
+        if (proj < 0) {
+          lineDist = Math.hypot(px - h.x, py - h.y);
+        } else if (proj > h.length) {
+          const ex = h.x + cos * h.length;
+          const ey = h.y + sin * h.length;
+          lineDist = Math.hypot(px - ex, py - ey);
+        } else {
+          lineDist = Math.abs(-dx * sin + dy * cos);
+        }
+
+        const safeDist = h.radius + 35;
+        if (lineDist < safeDist) {
+          penalty += 12000 * h.weight * (1 - lineDist / safeDist);
+        }
+      } else {
+        let testHx = h.x;
+        let testHy = h.y;
+        if (h.type === 'projectile' && (h.vx || h.vy)) {
+          testHx += h.vx * 0.25;
+          testHy += h.vy * 0.25;
+        }
+
+        const d = Math.hypot(px - testHx, py - testHy);
+        const safeDist = h.radius + 30;
+        if (d < safeDist) {
+          penalty += 10000 * h.weight * (1 - d / safeDist);
+        }
+      }
+    }
+
+    // 2. 近身怪物群密度斥力 (Swarm Density Repulsion)
+    for (let i = 0; i < enemies.length; i++) {
+      const em = enemies[i];
+      if (!em || em.dead) continue;
+      const emRadius = (typeof em.radius === 'number' ? em.radius : 18);
+      const d = Math.hypot(px - em.x, py - em.y);
+      const personalSpace = emRadius + 60;
+
+      if (d < personalSpace) {
+        const ratio = 1 - (d / personalSpace);
+        penalty += (em.boss || em.elite ? 6000 : 2500) * (ratio * ratio);
+      } else if (d < 160) {
+        penalty += 400 * (1 - d / 160);
+      }
+    }
+
+    return penalty;
   }
 
   function updateBattleMovement(mapLabel) {
@@ -7055,7 +7394,7 @@
     // 🛡️ 戰鬥反作弊常態守護：確保 trapAt 永遠鎖定為 -1，並消滅任何殘留的陷阱怪獸
     maintainBattleSecurityGuard();
 
-    // 🔔 月夜貓「鐘」機制最高權守護：若鐘存在，優先接管移動前往避難
+    // 🔔 月夜貓「鐘」機制最高權守護：若鐘存在，優先接管移動前往鐘下避難（最高優先權）！
     if (handleMoonlightBellGuard(mapLabel)) {
       return true;
     }
@@ -7086,8 +7425,16 @@
     const maxHp = (game.stats && game.stats.maxHp) ? game.stats.maxHp : 100;
     const hpRate = (typeof game.hp === 'number' ? game.hp : maxHp) / maxHp;
 
-    // 掃描場上所有有效地面掉落物 (排除已死亡或已在吸附飛行中的物品)
+    // 掃描活躍敵怪陣列與首領
+    const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
+    const activeBoss = findActiveBoss(game);
+
+    // ⚠️ 掃描戰鬥場域危險（地面紅線/紅圈/AOE/落雷/烈焰/敵怪彈幕）
+    const hazards = scanCombatHazards(game);
+
+    // 掃描場上所有有效地面掉落物
     const pickups = Array.isArray(game.pickups) ? game.pickups : [];
+
     // 獲取當前金幣 (Zeny) 與開箱費用 (Chest Cost)，防沒錢開箱卡死
     let currentZeny = 0;
     if (typeof game.zeny === 'number') {
@@ -7121,10 +7468,15 @@
     let nearestUnaffordableChest = null;
     let nearestUnaffordableDist = Infinity;
 
-    // 先行掃描是否有未開啟寶箱
+    // 統計場上是否存在補血肉塊 (🥩)
+    let availableMeatCount = 0;
+
     for (let i = 0; i < pickups.length; i++) {
       const item = pickups[i];
-      if (item && !item.dead && item.kind === 'chest') {
+      if (!item || item.dead || item.magnet || item.vacuum) continue;
+      if (item.kind === 'meat') {
+        availableMeatCount++;
+      } else if (item.kind === 'chest') {
         hasUnopenedChest = true;
         const d = Math.hypot(item.x - player.x, item.y - player.y);
         if (!canAffordChest && d < nearestUnaffordableDist) {
@@ -7134,6 +7486,15 @@
       }
     }
 
+    // ==========================================
+    // 🧠 智慧走位 (Smart Movement) 勢能場決策器
+    // ==========================================
+    // 當前生命低於 40% 時進入瀕死求生機制：
+    //  - 若場上有肉：將肉塊設為唯一最高吸引力 (Attraction)！
+    //  - 若場上無肉：全面啟動避群求生模式，以避開怪群與危險為唯一首要目標！
+    const isCriticalHp = hpRate < 0.40;
+
+    // 尋找最佳拾取物評分
     let bestItem = null;
     let bestScore = -1;
     let bestName = '';
@@ -7147,75 +7508,70 @@
       let score = 0;
       let name = '';
 
-      if (item.kind === 'magnet') {
-        // 🧲 全圖磁鐵：權重最高 (碰觸後全圖經驗直接吸附飛來)
-        score = 10000000 / (d + 50);
-        name = '🧲 全圖磁鐵';
-      } else if (item.kind === 'meat') {
-        // 🥩 補血肉塊：依當前生命值動態決定緊急程度
-        if (hpRate < 0.35) {
-          // 生命小於 35%：緊急吃肉求生 (最高權重)
-          score = 20000000 / (d + 20);
-          name = '🥩 緊急吃肉救命';
-        } else if (hpRate < 0.7) {
-          // 生命小於 70%：低血量吃肉補血
-          score = 500000 / (d + 30);
+      // 👑 首領在場時壓制普通掉落物：除救命肉塊與路過順手撿之外，全神貫注鎖定首領輸出！
+      if (item.kind === 'meat') {
+        // 🥩 補血肉塊：快沒血時最高優先級前往救命
+        if (isCriticalHp) {
+          score = 30000000 / (d + 15);
+          name = '🥩 快沒血！緊急尋找肉塊救命';
+        } else if (activeBoss && hpRate < 0.60) {
+          score = 600000 / (d + 30);
+          name = '🥩 戰鬥吃肉補給';
+        } else if (!activeBoss && hpRate < 0.70) {
+          score = 800000 / (d + 30);
           name = '🥩 低血吃肉補給';
-        } else if (hpRate < 0.9) {
-          // 生命小於 90%：常態補血
-          score = 50000 / (d + 50);
+        } else if (!activeBoss && hpRate < 0.90) {
+          score = 60000 / (d + 50);
           name = '🥩 拾取肉塊';
         } else {
-          // 滿血時保留在地圖上，不特地跑過去吃
-          score = 0;
+          score = 0; // 滿血保留在地圖上
         }
-      } else if (item.kind === 'chest') {
-        // 🎁 金寶箱：可開出神祇/技能/分寶 (僅在金幣充足時前往開啟，沒錢時絕不卡死原地)
-        if (canAffordChest) {
-          score = 3000000 / (d + 50);
-          name = '🎁 金寶箱';
+      } else if (item.kind === 'magnet') {
+        // 🧲 全圖磁鐵：首領在場時僅在順路近距離 (d <= 150px) 拾取，其餘由首領戰優先
+        if (activeBoss) {
+          if (d <= 150) {
+            score = 500000 / (d + 30);
+            name = '🧲 順路拾取全圖磁鐵';
+          }
         } else {
-          // 金幣不足，不作為優先前往目標，優先撿金幣或打怪
-          score = 0;
+          score = isCriticalHp ? (5000000 / (d + 30)) : (10000000 / (d + 50));
+          name = '🧲 全圖磁鐵';
         }
-      } else if (item.kind === 'card') {
-        // 🃏 怪物卡片
-        score = 2500000 / (d + 50);
-        name = '🃏 怪物卡片';
-      } else if (item.kind === 'mystery') {
-        // 🎴 神秘卡片
-        score = 2500000 / (d + 50);
-        name = '🎴 神秘卡片';
-      } else if (item.kind === 'drop') {
-        // 🏮 節慶/活動掉落物
-        score = 2200000 / (d + 50);
-        name = '🏮 節慶掉落物';
-      } else if (item.kind === 'loot') {
-        // 🗡️ 未鑑定神裝
-        score = 2000000 / (d + 50);
-        name = '🗡️ 稀有神裝';
-      } else if (item.kind === 'egg') {
-        // 🥚 寵物蛋
-        score = 1800000 / (d + 50);
-        name = '🥚 寵物蛋';
-      } else if (item.kind === 'ball') {
-        // ⚪ 精煉球
-        score = 1500000 / (d + 50);
-        name = '⚪ 精煉寶珠';
-      } else if (item.kind === 'zeny') {
-        // 💰 金幣：若場上有金寶箱但錢不夠，極大幅度提升撿錢權重，儘速湊齊開箱錢！
-        if (!canAffordChest && hasUnopenedChest) {
-          score = 1500000 / (d + 30);
-          name = `💰 收集金幣 (${currentZeny}/${chestCost}z)`;
-        } else if (config.movementMode !== 'stationary_defense' && d <= 380) {
-          score = 15000 / (d + 20);
-          name = '💰 拾取金幣';
-        }
-      } else if (item.kind === 'gem_blue' || item.kind === 'gem_yellow' || item.kind === 'gem_red') {
-        // 💎 經驗水晶：在拾荒或風箏模式且半徑 360px 內主動前往拾取
-        if (config.movementMode !== 'stationary_defense' && d <= 360) {
-          score = 12000 / (d + 20);
-          name = '💎 經驗水晶';
+      } else if (!isCriticalHp && !activeBoss) {
+        // 👑 無首領常態戰鬥：才自由漫遊拾取常規戰利品與金幣經驗
+        if (item.kind === 'chest') {
+          if (canAffordChest) {
+            score = 3000000 / (d + 50);
+            name = '🎁 金寶箱';
+          }
+        } else if (item.kind === 'card' || item.kind === 'mystery') {
+          score = 2500000 / (d + 50);
+          name = '🃏 怪物卡片';
+        } else if (item.kind === 'drop') {
+          score = 2200000 / (d + 50);
+          name = '🏮 節慶掉落物';
+        } else if (item.kind === 'loot') {
+          score = 2000000 / (d + 50);
+          name = '🗡️ 稀有神裝';
+        } else if (item.kind === 'egg') {
+          score = 1800000 / (d + 50);
+          name = '🥚 寵物蛋';
+        } else if (item.kind === 'ball') {
+          score = 1500000 / (d + 50);
+          name = '⚪ 精煉寶珠';
+        } else if (item.kind === 'zeny') {
+          if (!canAffordChest && hasUnopenedChest) {
+            score = 1500000 / (d + 30);
+            name = `💰 收集金幣 (${currentZeny}/${chestCost}z)`;
+          } else if (config.movementMode !== 'stationary_defense' && d <= 380) {
+            score = 15000 / (d + 20);
+            name = '💰 拾取金幣';
+          }
+        } else if (item.kind === 'gem_blue' || item.kind === 'gem_yellow' || item.kind === 'gem_red') {
+          if (config.movementMode !== 'stationary_defense' && d <= 360) {
+            score = 12000 / (d + 20);
+            name = '💎 經驗水晶';
+          }
         }
       }
 
@@ -7227,136 +7583,207 @@
       }
     }
 
-    // 發現優先拾取目標
-    if (bestItem && bestScore > 0) {
-      currentMovementTarget = bestItem;
-      if (game.touchMove) game.touchMove = { x: 0, y: 0 };
+    const mode = config.movementMode || 'smart_loot';
 
+    // 輔助函式：發送安全位移指令（支援原生 game.moveTo 或 game.movePath）
+    function issueMoveOrder(tx, ty) {
+      if (game.touchMove) game.touchMove = { x: 0, y: 0 };
       if (typeof game.moveTo === 'function') {
-        game.moveTo(bestItem.x, bestItem.y);
+        game.moveTo(tx, ty);
       } else {
-        game.movePath = [{ x: bestItem.x, y: bestItem.y }];
+        game.movePath = [{ x: tx, y: ty }];
+      }
+    }
+
+    // ----------------------------------------------------
+    // 探針評估演算法：為目標向量注入技能與怪群避障修正 (Hazard Evasion Probe)
+    // ----------------------------------------------------
+    function getSafeEvasionTarget(desiredX, desiredY, probeStep = 65) {
+      const candidates = [];
+      const angles = [0, Math.PI/4, Math.PI/2, 3*Math.PI/4, Math.PI, -3*Math.PI/4, -Math.PI/2, -Math.PI/4];
+
+      // 原地停頓也是備選（探針半徑 0）
+      candidates.push({ x: player.x, y: player.y, isStay: true });
+
+      // 輻射環候選探針點
+      for (let i = 0; i < angles.length; i++) {
+        const a = angles[i];
+        const px = player.x + Math.cos(a) * probeStep;
+        const py = player.y + Math.sin(a) * probeStep;
+        candidates.push({ x: px, y: py, isStay: false });
       }
 
-      updateStatus(`${mapLabel} 🏃 走位拾荒: [${bestName}] (距離 ${Math.round(bestDist)}px)`);
+      let bestCand = null;
+      let highestUtility = -Infinity;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const cand = candidates[i];
+
+        // 地形可行走檢測
+        if (!cand.isStay && game.walk && typeof game.walk.walkable === 'function') {
+          if (!game.walk.walkable(cand.x, cand.y)) {
+            continue; // 障礙物阻擋，直接排除
+          }
+        }
+
+        // 危險斥力懲罰（技能 AOE、紅線、紅圈、彈幕、近身怪群）
+        const dangerPenalty = evaluateDangerPenalty(cand.x, cand.y, hazards, enemies);
+
+        // 期望目標引力得分（距離目標點越近得分越高）
+        const distToGoal = Math.hypot(cand.x - desiredX, cand.y - desiredY);
+        const goalScore = 1200 / (distToGoal + 40);
+
+        // 原地停留額外判定：若原地極度危險 (dangerPenalty > 1500)，給予額外逃生懲罰
+        const stayPenalty = (cand.isStay && dangerPenalty > 1500) ? 3500 : 0;
+
+        const totalUtility = goalScore - dangerPenalty - stayPenalty;
+
+        if (totalUtility > highestUtility) {
+          highestUtility = totalUtility;
+          bestCand = cand;
+        }
+      }
+
+      return bestCand || { x: desiredX, y: desiredY };
+    }
+
+    // ==========================================
+    // 情境分支 1：快沒血且場上無肉 ➔ 全力躲避怪群與技能求生！
+    // ==========================================
+    if (isCriticalHp && availableMeatCount === 0 && mode !== 'stationary_defense') {
+      let swarmCenterX = 0;
+      let swarmCenterY = 0;
+      let nearbyMobCount = 0;
+
+      for (let i = 0; i < enemies.length; i++) {
+        const em = enemies[i];
+        if (!em || em.dead) continue;
+        const d = Math.hypot(player.x - em.x, player.y - em.y);
+        if (d < 300) {
+          swarmCenterX += em.x;
+          swarmCenterY += em.y;
+          nearbyMobCount++;
+        }
+      }
+
+      let fleeAngle = 0;
+      if (nearbyMobCount > 0) {
+        swarmCenterX /= nearbyMobCount;
+        swarmCenterY /= nearbyMobCount;
+        fleeAngle = Math.atan2(player.y - swarmCenterY, player.x - swarmCenterX);
+      } else {
+        fleeAngle = orbitalAngle;
+      }
+
+      const desiredFleeX = player.x + Math.cos(fleeAngle) * 90;
+      const desiredFleeY = player.y + Math.sin(fleeAngle) * 90;
+      const safeTarget = getSafeEvasionTarget(desiredFleeX, desiredFleeY, 80);
+
+      issueMoveOrder(safeTarget.x, safeTarget.y);
+      updateStatus(`${mapLabel} ⚠️ 快沒血且無肉塊！全力躲避怪群與危險求生中...`);
       return true;
     }
 
-    // 當前無待拾取目標：依走位模式執行動態防守或圓周風箏
-    currentMovementTarget = null;
-    const mode = config.movementMode || 'smart_loot';
-
-    // 👑 首領戰鬥環繞輸出機制 (Boss Combat Surround & DPS Kiting)
-    // 當場上出現 BOSS / 首領時，自動以首領為中心保持安全距離 (約 220px) 繞行輸出，
-    // 既能讓技能精準命中首領，又能動態拉打避開首領近身衝撞與技能重擊！
-    const activeBoss = findActiveBoss(game);
+    // ==========================================
+    // 情境分支 2：首領在場 (BOSS) ➔ 專心打王輸出 + 閃避王技能與危險！
+    // （最高優先打王！僅在瀕死找肉救命或超近順路撿磁鐵時才短暫插隊，其餘時間全力鎖王）
+    // ==========================================
     if (activeBoss && typeof activeBoss.x === 'number' && typeof activeBoss.y === 'number') {
+      // 若瀕死緊急吃肉或有極近高優物品才優先拿，否則全神貫注打王
+      if (bestItem && (isCriticalHp || bestScore >= 5000000)) {
+        currentMovementTarget = bestItem;
+        const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
+        issueMoveOrder(safeTarget.x, safeTarget.y);
+        updateStatus(`${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`);
+        return true;
+      }
+
       const bossDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
       const targetRadius = config.bossKitingRadius || 220;
       orbitalAngle += orbitalAngularSpeed * 0.45;
 
-      let targetX = activeBoss.x + targetRadius * Math.cos(orbitalAngle);
-      let targetY = activeBoss.y + targetRadius * Math.sin(orbitalAngle);
+      let rawTargetX = activeBoss.x + targetRadius * Math.cos(orbitalAngle);
+      let rawTargetY = activeBoss.y + targetRadius * Math.sin(orbitalAngle);
 
-      // 防撞牆與狹窄地形檢驗
-      if (game.walk && typeof game.walk.walkable === 'function') {
-        if (!game.walk.walkable(targetX, targetY)) {
-          const testReverseAngle = orbitalAngle - orbitalAngularSpeed * 0.9;
-          const revX = activeBoss.x + targetRadius * Math.cos(testReverseAngle);
-          const revY = activeBoss.y + targetRadius * Math.sin(testReverseAngle);
-          if (game.walk.walkable(revX, revY)) {
-            orbitalAngularSpeed = -orbitalAngularSpeed;
-            orbitalAngle = testReverseAngle;
-            targetX = revX;
-            targetY = revY;
-          } else if (typeof game.walk.nearestWalkable === 'function') {
-            const [nx, ny] = game.walk.nearestWalkable(targetX, targetY);
-            targetX = nx;
-            targetY = ny;
-          }
-        }
-      }
-
-      if (typeof game.moveTo === 'function') {
-        game.moveTo(targetX, targetY);
-      } else {
-        game.movePath = [{ x: targetX, y: targetY }];
-      }
+      const safeTarget = getSafeEvasionTarget(rawTargetX, rawTargetY, 70);
+      issueMoveOrder(safeTarget.x, safeTarget.y);
 
       const bossHpText = (typeof activeBoss.hp === 'number' && typeof activeBoss.maxHp === 'number')
         ? ` (${Math.round((activeBoss.hp / activeBoss.maxHp) * 100)}%)`
         : '';
       const bossName = activeBoss.name || activeBoss.kind || '首領';
-      updateStatus(`${mapLabel} 👑 迎戰首領 [${bossName}${bossHpText}]！保持距離 (${Math.round(bossDist)}px) 集中火力輸出...`);
+      updateStatus(`${mapLabel} 👑 迎戰首領 [${bossName}${bossHpText}]！閃避技能並保持距離 (${Math.round(bossDist)}px) 集中輸出...`);
       return true;
     }
 
+    // ==========================================
+    // 情境分支 3：常態拾取最優先目標（肉塊、磁鐵、金寶箱、卡片等）並沿途避招
+    // ==========================================
+    if (bestItem && bestScore > 0) {
+      currentMovementTarget = bestItem;
+
+      const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
+      issueMoveOrder(safeTarget.x, safeTarget.y);
+
+      updateStatus(`${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`);
+      return true;
+    }
+
+    // ==========================================
+    // 情境分支 4：圓周風箏走位 (Orbital Kiting)
+    // ==========================================
     if (mode === 'orbital') {
-      // 🌀 圓周風箏走位 (Orbital Kiting)
       const radius = config.kitingRadius || 800;
       orbitalAngle += orbitalAngularSpeed * 0.32;
-      let targetX = combatAnchor.x + radius * Math.cos(orbitalAngle);
-      let targetY = combatAnchor.y + radius * Math.sin(orbitalAngle);
+      const rawTargetX = combatAnchor.x + radius * Math.cos(orbitalAngle);
+      const rawTargetY = combatAnchor.y + radius * Math.sin(orbitalAngle);
 
-      // 防撞牆檢測：若前方不是可行走區域，先嘗試反向旋轉；若地形偏狹窄則自動貼合最近可行走網格
-      if (game.walk && typeof game.walk.walkable === 'function') {
-        if (!game.walk.walkable(targetX, targetY)) {
-          const testReverseAngle = orbitalAngle - orbitalAngularSpeed * 0.64;
-          const revX = combatAnchor.x + radius * Math.cos(testReverseAngle);
-          const revY = combatAnchor.y + radius * Math.sin(testReverseAngle);
-          if (game.walk.walkable(revX, revY)) {
-            orbitalAngularSpeed = -orbitalAngularSpeed;
-            orbitalAngle = testReverseAngle;
-            targetX = revX;
-            targetY = revY;
-          } else if (typeof game.walk.nearestWalkable === 'function') {
-            const [nx, ny] = game.walk.nearestWalkable(targetX, targetY);
-            targetX = nx;
-            targetY = ny;
-          }
-        }
-      }
+      const safeTarget = getSafeEvasionTarget(rawTargetX, rawTargetY, 75);
+      issueMoveOrder(safeTarget.x, safeTarget.y);
 
-      if (typeof game.moveTo === 'function') {
-        game.moveTo(targetX, targetY);
-      } else {
-        game.movePath = [{ x: targetX, y: targetY }];
-      }
-      updateStatus(`${mapLabel} 🌀 圓周風箏走位中 (半徑 ${radius}px)`);
+      updateStatus(`${mapLabel} 🌀 圓周風箏走位中 (避障/躲招中)`);
       return true;
     }
 
-        // 💰 錢不夠開箱防卡死：若場上有未開啟寶箱但錢不夠，且玩家距離該寶箱太近 (< 65px)，後退保持約 85px 安全距離
+    // ==========================================
+    // 情境分支 5：錢不夠開箱防卡死
+    // ==========================================
     if (!canAffordChest && nearestUnaffordableChest) {
       const dChest = Math.hypot(player.x - nearestUnaffordableChest.x, player.y - nearestUnaffordableChest.y);
       if (dChest < 65) {
         const angle = Math.atan2(player.y - nearestUnaffordableChest.y, player.x - nearestUnaffordableChest.x) || 0;
         const safeX = nearestUnaffordableChest.x + Math.cos(angle) * 85;
         const safeY = nearestUnaffordableChest.y + Math.sin(angle) * 85;
-        if (typeof game.moveTo === 'function') {
-          game.moveTo(safeX, safeY);
-        } else {
-          game.movePath = [{ x: safeX, y: safeY }];
-        }
+        const safeTarget = getSafeEvasionTarget(safeX, safeY, 60);
+        issueMoveOrder(safeTarget.x, safeTarget.y);
         updateStatus(`${mapLabel} 💰 留存金寶箱 (${currentZeny}/${chestCost}z)，等待擊殺怪物湊錢...`);
         return true;
       }
     }
 
-    // 💰 智慧拾荒 (smart_loot) 或 🛡️ 定點防守 (stationary_defense)
+    // ==========================================
+    // 情境分支 6：常態智慧走位 (smart_loot) 與安全錨點巡航
+    // ==========================================
+    // 檢查當前站立點是否有技能危險或近身怪群圍攻，若有則微步閃避！
+    const currentDanger = evaluateDangerPenalty(player.x, player.y, hazards, enemies);
+    if (currentDanger > 1200) {
+      const safeTarget = getSafeEvasionTarget(player.x, player.y, 75);
+      if (!safeTarget.isStay) {
+        issueMoveOrder(safeTarget.x, safeTarget.y);
+        updateStatus(`${mapLabel} ⚠️ 閃避危險區域 (紅線/紅圈/怪群)...`);
+        return true;
+      }
+    }
+
     const distFromAnchor = Math.hypot(player.x - combatAnchor.x, player.y - combatAnchor.y);
     if (distFromAnchor > 160) {
-      // 若先前追寶離開安全中心 (>160px)，且當前周圍無待拾取目標，平滑回歸防守錨點中心
-      if (typeof game.moveTo === 'function') {
-        game.moveTo(combatAnchor.x, combatAnchor.y);
-      } else {
-        game.movePath = [{ x: combatAnchor.x, y: combatAnchor.y }];
-      }
+      const safeTarget = getSafeEvasionTarget(combatAnchor.x, combatAnchor.y, 70);
+      issueMoveOrder(safeTarget.x, safeTarget.y);
       updateStatus(`${mapLabel} 🏃 回歸防守點 (距離 ${Math.round(distFromAnchor)}px)`);
       return true;
     }
 
-    // 已處於安全錨點附近：定點靜止蓄力，觸發遊戲原生 regenStill 巨額回血
+    // 已處於安全錨點附近且無技能威脅：定點靜止蓄力，觸發遊戲原生 regenStill 巨額回血
     if (game.movePath) game.movePath = null;
     if (game.touchMove) game.touchMove = { x: 0, y: 0 };
     if (!canAffordChest && nearestUnaffordableChest) {
@@ -7366,6 +7793,7 @@
     }
     return true;
   }
+
 
   /**
    * 主循環 (Main Loop)
@@ -7387,6 +7815,9 @@
     const state = detectGameState();
     currentGameState = state;
     updateStateBadge(state);
+
+    // ⚙️ 定期同步遊戲原生自動控制項 (國際版 / 台版 HANS)
+    syncNativeGameOptions();
 
     // 📜 章節通關結尾「未完待續……」全域最高優先級攔截放行
     if (handleGlobalContinuanceDialog()) {
@@ -9524,6 +9955,66 @@
               </div>
             </div>
           </div>
+
+          <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 0;">
+
+          <!-- 4. 官方原生自動輔助功能 (Native Game Automations) -->
+          <div>
+            <div class="ro-diff-section-title">
+              <span>⚙️ ${isEn ? 'Native Game Automations & Display' : '官方原生自動輔助與顯示 (Native Automations)'}</span>
+              <small style="color: #64748b; font-size: 11px;">${IS_HANS_SERVER ? (isEn ? 'HANS Server Exclusive' : '台版 HANS 專屬設定') : (isEn ? 'Global Server Exclusive' : '國際版專屬設定')}</small>
+            </div>
+
+            <div style="background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+              ${!IS_HANS_SERVER ? `
+              <!-- 🌐 國際版官方原生自動開箱與技能 -->
+              <div style="font-size: 11px; color: #94a3b8; margin-bottom: 2px;">
+                ${isEn ? 'Auto clicks the official native random select buttons at bottom of picker (#pk-bar):' : '當挑選卡片視窗彈出時，自動點擊底部原生按鈕 (#pk-bar)，遊戲不暫停且原生隨機挑選：'}
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-native-skill" ${config.nativeAutoSkill ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #38bdf8;">⚡ ${isEn ? 'Auto Skills (Native)' : '自動技能 (官方原生)'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Triggers native [Auto Skill] button' : '點擊底部原生「自動技能」按鈕'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-native-chest" ${config.nativeAutoChest ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #38bdf8;">📦 ${isEn ? 'Auto Chest (Native)' : '自動寶箱 (官方原生)'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Triggers native [Auto Chest] button' : '點擊底部原生「自動寶箱」按鈕'}</small></span>
+                </label>
+              </div>
+              ` : `
+              <!-- 🇹🇼 台版官方原生開關與 ESC 設定 -->
+              <div style="font-size: 11px; color: #94a3b8; margin-bottom: 2px;">
+                ${isEn ? 'Automatically synchronizes native in-game settings and pause toggles:' : '戰鬥中自動同步台版原生選卡橫條 (#fp-bar) 與暫停面板各項設定：'}
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-auto" ${config.hansAutoPick ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #38bdf8;">🃏 ${isEn ? 'Auto Pick Cards' : '我很強，自動選'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Native auto card picking' : '同步原生 #fp-auto 自動選卡'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-fast" ${config.hansFastFlip ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #38bdf8;">⚡ ${isEn ? 'Disable Flip Anim' : '翻牌特效關閉'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Skips card flip animation' : '同步原生 #fp-fast 翻牌無延遲'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-save-cards" ${config.hansSaveCards ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #cbd5e1;">💾 ${isEn ? 'Save Level Cards' : '保存升級選卡'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Pause panel: #sv-check' : '暫停選單：保持升級選卡儲存'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-save-chests" ${config.hansSaveChests ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #cbd5e1;">📦 ${isEn ? 'Save Chests' : '保存寶箱'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Pause panel: #sv-check-ch' : '暫停選單：保持寶箱儲存'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-compact" ${config.hansCompactDrop ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #cbd5e1;">✨ ${isEn ? 'Compact Drops UI' : '精簡掉落顯示'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-compact' : '精簡畫面掉落提示訊息'}</small></span>
+                </label>
+                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-hide" ${config.hansHideGround ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
+                  <span><b style="color: #cbd5e1;">🌿 ${isEn ? 'Hide Ground Drops' : '隱藏地上掉落物'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-hide' : '隱藏地上雜物大幅提升 FPS'}</small></span>
+                </label>
+              </div>
+              `}
+            </div>
+          </div>
         </div>
 
         <div class="ro-diff-footer">
@@ -9736,6 +10227,40 @@
         });
       };
     });
+
+    // 官方原生自動控制項事件監聽
+    const nativeSkillCb = document.getElementById('ro-diff-native-skill');
+    if (nativeSkillCb) {
+      nativeSkillCb.onchange = () => { config.nativeAutoSkill = nativeSkillCb.checked; saveConfig(); };
+    }
+    const nativeChestCb = document.getElementById('ro-diff-native-chest');
+    if (nativeChestCb) {
+      nativeChestCb.onchange = () => { config.nativeAutoChest = nativeChestCb.checked; saveConfig(); };
+    }
+    const hansAutoCb = document.getElementById('ro-diff-hans-auto');
+    if (hansAutoCb) {
+      hansAutoCb.onchange = () => { config.hansAutoPick = hansAutoCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
+    const hansFastCb = document.getElementById('ro-diff-hans-fast');
+    if (hansFastCb) {
+      hansFastCb.onchange = () => { config.hansFastFlip = hansFastCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
+    const hansSaveCardsCb = document.getElementById('ro-diff-hans-save-cards');
+    if (hansSaveCardsCb) {
+      hansSaveCardsCb.onchange = () => { config.hansSaveCards = hansSaveCardsCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
+    const hansSaveChestsCb = document.getElementById('ro-diff-hans-save-chests');
+    if (hansSaveChestsCb) {
+      hansSaveChestsCb.onchange = () => { config.hansSaveChests = hansSaveChestsCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
+    const hansCompactCb = document.getElementById('ro-diff-hans-compact');
+    if (hansCompactCb) {
+      hansCompactCb.onchange = () => { config.hansCompactDrop = hansCompactCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
+    const hansHideCb = document.getElementById('ro-diff-hans-hide');
+    if (hansHideCb) {
+      hansHideCb.onchange = () => { config.hansHideGround = hansHideCb.checked; saveConfig(); syncNativeGameOptions(); };
+    }
 
     // 關閉與儲存按鈕事件
     const closeX = document.getElementById('ro-diff-close-x');
@@ -11233,7 +11758,7 @@
         config.autoMovement = autoMovementCb.checked;
         if (movementSub) movementSub.style.display = config.autoMovement ? 'block' : 'none';
         saveConfig();
-        updateStatus(config.autoMovement ? '🏃 已開啟戰鬥自動走位 (智慧拾荒/風箏)' : '⏸️ 已停用戰鬥自動走位');
+        updateStatus(config.autoMovement ? '🏃 已開啟戰鬥自動走位 (智慧走位/風箏)' : '⏸️ 已停用戰鬥自動走位');
         if (!config.autoMovement) {
           stopBattleMovement();
         }

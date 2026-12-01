@@ -33,7 +33,7 @@
 
 <img src="logo.webp" alt="Martian Rabbit Logo" width="160" style="border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.3); margin-bottom: 14px;" />
 
-[![Version](https://img.shields.io/badge/Version-2.0.12-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.13-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20Me%20a%20Coffee-ff5f5f.svg?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
 
@@ -107,8 +107,8 @@
   - **隊長模式**：直接於浮動面板勾選好友名單，自動發送邀請。
   - **隊員模式**：全自動同意入隊、自動跟隨隊長分流與出發。
   - 嚴格大廳同步安全期，隊長端嚴格檢查全員在同頻道廣場就緒，防止單人誤進。
-- 🏃 **戰鬥自動走位與智慧拾荒/風箏系統 (Battle Auto-Movement & Smart Looting Engine)**：
-  - **三大走位模式**：「智慧拾荒撿寶 (Smart Loot)」、「圓周風箏走位 (Orbital Kiting)」、「定點防守求生 (Stationary Defense)」。
+- 🏃 **戰鬥自動走位與智慧走位/風箏系統 (Battle Auto-Movement & Smart Movement Engine)**：
+  - **三大走位模式**：「智慧走位 (Smart Movement)」、「圓周風箏走位 (Orbital Kiting)」、「定點防守求生 (Stationary Defense)」。
   - **物資智能吸附**：依權重自動尋路走向全圖磁鐵、補血肉塊、神秘卡片、節慶掉落、神裝、金幣、經驗水晶。
   - **寶箱防卡死安全機制**：即時計算當前金幣與開箱費用，錢不夠時與未開啟寶箱保持 85px 安全距離，避免原地卡死。
   - **真人手動避讓**：玩家手動操作方向鍵 (WASD/方向鍵) 即刻平滑交出控制權 2 秒。
