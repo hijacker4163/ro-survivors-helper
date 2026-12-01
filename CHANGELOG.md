@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.13-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.14-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,32 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.14 (2026-12-01) - 新增支援 Jerry 服 (`ycwin168.com`)、台版原生「我很強，自動選」確認同步強化與戰鬥目標分級鎖定
+
+### 🌟 核心更新與修復
+
+#### 1. 🌐 新增支援 Jerry 服（傑瑞版 / `ycwin168.com`）與國際版停止維護公告
+- **Jerry 服完整適配**：
+  - `IS_HANS_SERVER` 伺服器偵測新增 `ycwin168` 網域支援，讓 **Jerry 服 (`ycwin168.com`)** 與 **台版 HANS (`ro.hans-webgametw.com`)** 同步享有全套關卡數據、船長導航、原生自動功能與智慧走位輔助。
+- **國際版關服與停止維護公告**：
+  - 國際版（`ro-survivors.com`）預計於 **2026 年 12 月 2 日 19:00 UTC（台灣時間 2026 年 12 月 3 日 03:00）** 關服，關服後本專案將不再維護國際版相關功能，後續專注維護台版 HANS 與 Jerry 服。
+
+#### 2. ⚙️ 台版 HANS / Jerry 服原生「我很強，自動選」確認視窗與狀態同步強化
+- **二次確認視窗自動處理 (`handleHansAutoPickConfirm`)**：
+  - 即時偵測並自動點擊 `#fp-confirm` / `#fp-yes` 二次確認視窗（不受 350ms 節流延遲影響）。
+- **防重複觸發與神祇選卡保護 (`isHansAutoPickArmed` / `syncHansAutoPickOption`)**：
+  - 透過 `fp-auto`、`#fp-chip` 與 `#fp-check-auto` 狀態判斷本局是否已啟用原生自動選，避免重複派發 `change` 事件。
+  - 當處於 **Lv 20 技能神祇** 挑選畫面時，自動保留腳本與手動挑選空間，不觸發確認彈窗覆蓋畫面。
+
+#### 3. 🎯 智慧走位戰鬥目標分級鎖定系統 (`classifyPriorityEnemy` / `findPriorityCombatTarget`)
+- **四階威脅目標優先權分級**：
+  1. **🗿 薩滿圖騰 (`t3_totem`)**：最高優先權清除，避免持續增益或干擾戰場。
+  2. **👑 大王 (MVP)**：優先鎖定首領級目標進行輸出。
+  3. **🔮 薩滿施法者 (`t3_caster`)**：優先處理高威脅施法單位。
+  4. **⚔️ 小王 (Mini-boss) / 一般精英 (Elite)**：排除一般小怪與非目標單位，精準鎖定精英怪。
 
 ---
 

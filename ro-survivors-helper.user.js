@@ -1,13 +1,15 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.13
-// @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容 HANS 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、自動拾取走位與多國語言支援
+// @version      2.0.14
+// @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
 // @supportURL   https://ko-fi.com/martianrabbit
 // @match        https://ro-survivors.com/*
 // @match        https://ro.hans-webgametw.com/*
+// @match        https://ycwin168.com/*
+// @match        https://*.ycwin168.com/*
 // @match        http://localhost:*/*
 // @match        http://127.0.0.1:*/*
 // @grant        none
@@ -17,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.13';
+  const SCRIPT_VERSION = '2.0.14';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -1928,9 +1930,9 @@
 
   // ==========================================
   // 2. 伺服器環境與關卡配置清單 (Server Adapter & Stages Config)
-  // 自動偵測: 國際原版 (ro-survivors.com) vs 台版 (ro.hans-webgametw.com)
+  // 自動偵測: 國際原版 (ro-survivors.com) vs 台版 HANS / 傑瑞版 (ro.hans-webgametw.com / ycwin168.com)
   // ==========================================
-  const IS_HANS_SERVER = window.location.hostname.includes('hans') || window.location.hostname.includes('webgametw');
+  const IS_HANS_SERVER = window.location.hostname.includes('hans') || window.location.hostname.includes('webgametw') || window.location.hostname.includes('ycwin168');
 
   const OFFICIAL_STAGES_CONFIG = [
     { id: 'auto', name: '🔄 自動 (預設最新關卡)', en: '🔄 Auto (Latest Unlocked)', index: -1 },
@@ -6363,10 +6365,85 @@
   let lastNativeSyncAt = 0;
 
   /**
+   * 檢查台版 HANS 本局是否已啟用原生「我很強，自動選」
+   * (一旦於本局啟用，遊戲會在 body 掛載 fp-auto、HUD 出現 #fp-chip，並鎖定 #fp-check-auto)
+   */
+  function isHansAutoPickArmed() {
+    if (document.body && document.body.classList.contains('fp-auto')) return true;
+    if (document.getElementById('fp-chip')) return true;
+    const fpCheckAuto = document.getElementById('fp-check-auto');
+    if (fpCheckAuto && fpCheckAuto.disabled && fpCheckAuto.checked) return true;
+    return false;
+  }
+
+  /**
+   * 處理台版 HANS 原生「我很強，自動選」二次確認視窗 (#fp-confirm / #fp-yes)
+   * 當勾選 #fp-auto 或 #fp-check-auto 後會彈出該視窗；若已啟用 hansAutoPick 則自動點擊 #fp-yes 確認。
+   * @returns {boolean} 若目前正顯示確認視窗 (含已處理) 回傳 true
+   */
+  function handleHansAutoPickConfirm() {
+    const fpConfirm = document.getElementById('fp-confirm');
+    const fpYes = document.getElementById('fp-yes');
+    if (!fpConfirm && !fpYes) return false;
+
+    if (config.hansAutoPick && fpYes) {
+      if (typeof fpYes.onclick === 'function') {
+        fpYes.onclick({ stopPropagation: () => {} });
+      } else {
+        fpYes.click();
+      }
+      console.log('[RO Controller] 🎲 已自動確認台版原生「我很強，自動選」(#fp-yes)');
+    }
+    return true;
+  }
+
+  /**
+   * 同步台版 HANS 原生「我很強，自動選」(#fp-auto / #fp-check-auto) 並自動完成二次確認彈窗
+   */
+  function syncHansAutoPickOption() {
+    // 若二次確認彈窗 (#fp-confirm) 正在顯示，優先處理點擊 #fp-yes（若未啟用自動選則交由玩家手動決定）
+    if (handleHansAutoPickConfirm()) return;
+
+    // 若本局已經啟用自動選，遊戲仍會將 #fp-auto 重設為未勾選，故直接略過避免重複派發 change
+    if (isHansAutoPickArmed()) return;
+
+    // 僅在啟用自動選且處於戰鬥/選卡/暫停狀態時才主動觸發，避免大廳或結算時無效派發
+    if (!config.hansAutoPick) return;
+    if (currentGameState !== 'IN_COMBAT' && currentGameState !== 'CARD_PICKER' && currentGameState !== 'PAUSED') return;
+
+    // 若目前正處於 Lv 20 技能神祇挑選畫面，保留腳本/手動挑選空間，不觸發確認彈窗覆蓋畫面
+    const picker = document.getElementById('picker');
+    if (picker && !picker.classList.contains('hidden')) {
+      const visibleCards = Array.from(document.querySelectorAll('#pk-cards .pk-card')).filter(c => !isDecoyElement(c));
+      if (isSkillDeityScreen(visibleCards)) return;
+    }
+
+    const targets = [
+      { input: document.getElementById('fp-auto'), wrapper: document.getElementById('fp-auto-l') },
+      { input: document.getElementById('fp-check-auto'), wrapper: document.getElementById('fp-row-auto') }
+    ];
+
+    for (const { input, wrapper } of targets) {
+      if (!input || input.disabled || input.checked) continue;
+      // 遊戲僅在具備開啟資格（已通關該章節周目且非無盡/劇情/PVP）時移除 wrapper 的 hidden class
+      if (wrapper && wrapper.classList.contains('hidden')) continue;
+
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      // change 事件會同步彈出 #fp-confirm，立即點擊 #fp-yes 完成確認
+      handleHansAutoPickConfirm();
+      break;
+    }
+  }
+
+  /**
    * 同步遊戲原生提供的自動化與顯示控制項 (國際版 & 台版 HANS)
    * 包含選卡橫條 (#fp-bar)、暫停面板 (#sv-pause, #fp-pause, #lu-pause) 等
    */
   function syncNativeGameOptions() {
+    // 🇹🇼 台版 HANS 二次確認視窗即時處理 (不受 350ms 節流延遲)
+    if (IS_HANS_SERVER && handleHansAutoPickConfirm()) return;
+
     const now = performance.now();
     if (now - lastNativeSyncAt < 350) return; // 避免頻繁 DOM 查詢
     lastNativeSyncAt = now;
@@ -6374,12 +6451,10 @@
     try {
       if (IS_HANS_SERVER) {
         // --- 🇹🇼 台版 (HANS) 原生控制項同步 ---
+        // 0. 我很強，自動選 (#fp-auto / #fp-check-auto) 與二次確認視窗 (#fp-confirm / #fp-yes)
+        syncHansAutoPickOption();
+
         // 1. 選卡畫面橫條 (#fp-bar)
-        const fpAuto = document.getElementById('fp-auto');
-        if (fpAuto && fpAuto.checked !== !!config.hansAutoPick) {
-          fpAuto.checked = !!config.hansAutoPick;
-          fpAuto.dispatchEvent(new Event('change', { bubbles: true }));
-        }
         const fpFast = document.getElementById('fp-fast');
         if (fpFast && fpFast.checked !== !!config.hansFastFlip) {
           fpFast.checked = !!config.hansFastFlip;
@@ -6401,11 +6476,6 @@
         if (fpCheck && fpCheck.checked !== !!config.hansFastFlip) {
           fpCheck.checked = !!config.hansFastFlip;
           fpCheck.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        const fpCheckAuto = document.getElementById('fp-check-auto'); // 我很強，自動選
-        if (fpCheckAuto && fpCheckAuto.checked !== !!config.hansAutoPick) {
-          fpCheckAuto.checked = !!config.hansAutoPick;
-          fpCheckAuto.dispatchEvent(new Event('change', { bubbles: true }));
         }
         const luCompact = document.getElementById('lu-p-compact'); // 精簡掉落顯示
         if (luCompact && luCompact.checked !== !!config.hansCompactDrop) {
@@ -7145,71 +7215,202 @@
   }
 
   /**
-   * 👑 偵測場上活躍之首領 / BOSS 實體
-   * 支援 game.boss, game.curBoss 以及遍歷 game.enemies / game.monsters 中標記為 boss / elite 之大型首領
+   * 🎯 分類智慧走位之高優先擊殺目標（依實機敵怪定義）
+   * 分層優先序：
+   *   1. 🗿 薩滿圖騰 (def.id === 't3_totem')：保持 ~135px 優先拆毀
+   *   2. 👑 大王 MVP (def.boss === 'mvp')：保持 ~220px 環繞輸出
+   *   3. 🔮 薩滿施法者 (def.id === 't3_caster')：保持 ~150px 主動清除
+   *   4. ⚔️ 小王 / 精英 (def.boss / elite，排除 def.t3)：保持 ~180px 集火
    */
-  function findActiveBoss(game) {
+  function classifyPriorityEnemy(em) {
+    if (!em || em.dead || em.removed || em.trap) return null;
+    if (typeof em.hp === 'number' && em.hp <= 0) return null;
+    if (typeof em.x !== 'number' || typeof em.y !== 'number') return null;
+
+    const def = em.def || null;
+    const defId = def && def.id;
+
+    // 1. 🗿 薩滿圖騰 (t3_totem)
+    if (defId === 't3_totem' || em.kind === 't3_totem' || em.type === 't3_totem') {
+      return {
+        enemy: em,
+        tier: 1,
+        key: 'totem',
+        icon: '🗿',
+        label: '薩滿圖騰',
+        targetRadius: 135,
+        orbitSpeedMult: 0.35
+      };
+    }
+
+    // 2. 👑 大王 (MVP)
+    if ((def && def.boss === 'mvp') || em.mvp || em.isMvp || (em.stats && em.stats.mvp)) {
+      return {
+        enemy: em,
+        tier: 2,
+        key: 'mvp',
+        icon: '👑',
+        label: (def && def.name) || em.name || em.kind || 'MVP 首領',
+        targetRadius: config.bossKitingRadius || 220,
+        orbitSpeedMult: 0.45
+      };
+    }
+
+    // 3. 🔮 薩滿施法者 (t3_caster)
+    if (defId === 't3_caster' || em.kind === 't3_caster' || em.type === 't3_caster') {
+      return {
+        enemy: em,
+        tier: 3,
+        key: 'caster',
+        icon: '🔮',
+        label: '薩滿施法者',
+        targetRadius: 150,
+        orbitSpeedMult: 0.40
+      };
+    }
+
+    // 4. ⚔️ 小王 (Mini-boss) / 一般精英 (Elite) —— 排除其他 t3 單位避免混判
+    const isT3Unit = Boolean(def && def.t3);
+    const isMiniOrElite = !isT3Unit && Boolean(
+      (def && def.boss) || em.boss || em.isBoss || em.kind === 'boss' || em.type === 'boss' ||
+      em.elite || em.isElite || em.kind === 'elite' || (def && def.elite) ||
+      (em.stats && (em.stats.boss || em.stats.elite)) ||
+      (!def && typeof em.maxHp === 'number' && em.maxHp >= 40000)
+    );
+    if (isMiniOrElite) {
+      return {
+        enemy: em,
+        tier: 4,
+        key: 'mini',
+        icon: '⚔️',
+        label: (def && def.name) || em.name || em.kind || '小王',
+        targetRadius: 180,
+        orbitSpeedMult: 0.45
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * 🎯 掃描戰鬥場域並選出最高優先級獵殺目標（同層級優先挑選距離玩家最近者）
+   */
+  function findPriorityCombatTarget(game) {
     if (!game) return null;
     try {
-      // 1. 原生首領物件指標
-      if (game.boss && !game.boss.dead && (typeof game.boss.hp !== 'number' || game.boss.hp > 0)) return game.boss;
-      if (game.curBoss && !game.curBoss.dead && (typeof game.curBoss.hp !== 'number' || game.curBoss.hp > 0)) return game.curBoss;
-      if (game.currentBoss && !game.currentBoss.dead && (typeof game.currentBoss.hp !== 'number' || game.currentBoss.hp > 0)) return game.currentBoss;
-      if (game.stageBoss && !game.stageBoss.dead && (typeof game.stageBoss.hp !== 'number' || game.stageBoss.hp > 0)) return game.stageBoss;
+      const seen = new Set();
+      const candidates = [];
+      const addCandidate = (em) => {
+        if (em && typeof em === 'object' && !seen.has(em)) {
+          seen.add(em);
+          candidates.push(em);
+        }
+      };
 
-      // 2. DOM 首領血條檢測 (#boss-bar 不具備 hidden 類別即代表首領當前處於活躍戰鬥中)
-      let isBossBarVisible = false;
-      const bossBarEl = document.getElementById('boss-bar');
-      if (bossBarEl && !bossBarEl.classList.contains('hidden') && bossBarEl.style.display !== 'none') {
-        isBossBarVisible = true;
+      const directBossRefs = [game.boss, game.curBoss, game.currentBoss, game.stageBoss];
+      for (let i = 0; i < directBossRefs.length; i++) {
+        addCandidate(directBossRefs[i]);
       }
 
-      // 3. 遍歷敵怪陣列尋找活躍首領
-      const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
-      let highestHpBoss = null;
-      let maxHpFound = 0;
-
-      for (let i = 0; i < enemies.length; i++) {
-        const em = enemies[i];
-        if (!em || em.dead || (typeof em.hp === 'number' && em.hp <= 0)) continue;
-        const isBoss = Boolean(
-          em.boss || em.isBoss || em.kind === 'boss' || em.type === 'boss' ||
-          em.elite || em.isElite || em.kind === 'elite' || em.mvp || em.isMvp ||
-          (em.stats && (em.stats.boss || em.stats.elite || em.stats.mvp)) ||
-          (em.def && (em.def.boss || em.def.elite)) ||
-          (typeof em.maxHp === 'number' && em.maxHp >= 40000)
-        );
-        if (isBoss) {
-          const hp = typeof em.hp === 'number' ? em.hp : 1;
-          if (hp > maxHpFound) {
-            maxHpFound = hp;
-            highestHpBoss = em;
+      if (game.t3) {
+        if (Array.isArray(game.t3.totems)) {
+          for (let i = 0; i < game.t3.totems.length; i++) {
+            const item = game.t3.totems[i];
+            addCandidate(item && item.e ? item.e : item);
+          }
+        }
+        if (Array.isArray(game.t3.casters)) {
+          for (let i = 0; i < game.t3.casters.length; i++) {
+            addCandidate(game.t3.casters[i]);
           }
         }
       }
 
-      if (highestHpBoss) return highestHpBoss;
+      const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
+      for (let i = 0; i < enemies.length; i++) {
+        addCandidate(enemies[i]);
+      }
 
-      // 若 DOM 首領血條已亮起但屬性尚未匹配，挑選全場血量最高之敵怪作為當前首領
+      const player = game.player;
+      const hasPlayerPos = Boolean(player && typeof player.x === 'number' && typeof player.y === 'number');
+      let bestTarget = null;
+      let bestDist = Infinity;
+      let bestHp = -1;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const em = candidates[i];
+        let info = classifyPriorityEnemy(em);
+
+        // 若直接掛載於 game.boss / stageBoss 等屬性但尚未歸類，仍視為首領級兜底目標
+        if (!info && directBossRefs.includes(em) && em && !em.dead && !em.removed && !em.trap &&
+            (typeof em.hp !== 'number' || em.hp > 0) && typeof em.x === 'number' && typeof em.y === 'number') {
+          info = {
+            enemy: em,
+            tier: 2,
+            key: 'mvp',
+            icon: '👑',
+            label: (em.def && em.def.name) || em.name || em.kind || '首領',
+            targetRadius: config.bossKitingRadius || 220,
+            orbitSpeedMult: 0.45
+          };
+        }
+        if (!info) continue;
+
+        const dist = hasPlayerPos ? Math.hypot(em.x - player.x, em.y - player.y) : 0;
+        const hp = typeof em.hp === 'number' ? em.hp : 1;
+
+        if (!bestTarget || info.tier < bestTarget.tier ||
+            (info.tier === bestTarget.tier && (hasPlayerPos ? dist < bestDist : hp > bestHp))) {
+          bestTarget = info;
+          bestDist = dist;
+          bestHp = hp;
+        }
+      }
+
+      if (bestTarget) return bestTarget;
+
+      // 若 DOM 首領血條已亮起但屬性尚未匹配，挑選全場血量最高之敵怪作為兜底目標
+      const bossBarEl = document.getElementById('boss-bar');
+      const isBossBarVisible = Boolean(bossBarEl && !bossBarEl.classList.contains('hidden') && bossBarEl.style.display !== 'none');
       if (isBossBarVisible && enemies.length > 0) {
         let maxHpEnemy = null;
         let maxEnemyHp = 0;
         for (let i = 0; i < enemies.length; i++) {
           const em = enemies[i];
-          if (!em || em.dead || (typeof em.hp === 'number' && em.hp <= 0)) continue;
+          if (!em || em.dead || em.removed || em.trap || (typeof em.hp === 'number' && em.hp <= 0)) continue;
+          if (typeof em.x !== 'number' || typeof em.y !== 'number') continue;
           const hp = typeof em.maxHp === 'number' ? em.maxHp : (typeof em.hp === 'number' ? em.hp : 0);
           if (hp > maxEnemyHp) {
             maxEnemyHp = hp;
             maxHpEnemy = em;
           }
         }
-        if (maxHpEnemy) return maxHpEnemy;
+        if (maxHpEnemy) {
+          return {
+            enemy: maxHpEnemy,
+            tier: 4,
+            key: 'mini',
+            icon: '⚔️',
+            label: (maxHpEnemy.def && maxHpEnemy.def.name) || maxHpEnemy.name || maxHpEnemy.kind || '首領',
+            targetRadius: config.bossKitingRadius || 220,
+            orbitSpeedMult: 0.45
+          };
+        }
       }
 
       return null;
     } catch (e) {
       return null;
     }
+  }
+
+  /**
+   * 👑 偵測場上活躍之首領 / BOSS 實體（相容既有介面，委派分層目標偵測）
+   * 支援 game.boss, game.curBoss 以及遍歷 game.enemies / game.monsters 中標記為 t3 / boss / elite 之目標
+   */
+  function findActiveBoss(game) {
+    const targetInfo = findPriorityCombatTarget(game);
+    return targetInfo ? targetInfo.enemy : null;
   }
 
     /**
@@ -7434,9 +7635,10 @@
     const maxHp = (game.stats && game.stats.maxHp) ? game.stats.maxHp : 100;
     const hpRate = (typeof game.hp === 'number' ? game.hp : maxHp) / maxHp;
 
-    // 掃描活躍敵怪陣列與首領
+    // 掃描活躍敵怪陣列與分層高優先目標 (圖騰 > 大王 > 薩滿施法者 > 小王/精英)
     const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
-    const activeBoss = findActiveBoss(game);
+    const priorityTarget = findPriorityCombatTarget(game);
+    const activeBoss = priorityTarget ? priorityTarget.enemy : null;
 
     // ⚠️ 掃描戰鬥場域危險（地面紅線/紅圈/AOE/落雷/烈焰/敵怪彈幕）
     const hazards = scanCombatHazards(game);
@@ -7694,11 +7896,11 @@
     }
 
     // ==========================================
-    // 情境分支 2：首領在場 (BOSS) ➔ 專心打王輸出 + 閃避王技能與危險！
-    // （最高優先打王！僅在瀕死找肉救命或超近順路撿磁鐵時才短暫插隊，其餘時間全力鎖王）
+    // 情境分支 2：高優先目標在場 (圖騰 > 大王 MVP > 薩滿施法者 > 小王/精英) ➔ 主動獵殺 + 閃避危險！
+    // （僅在月夜貓之鐘避難或瀕死找肉救命/超近磁鐵時才短暫讓位，其餘時間依分層半徑鎖定輸出）
     // ==========================================
-    if (activeBoss && typeof activeBoss.x === 'number' && typeof activeBoss.y === 'number') {
-      // 若瀕死緊急吃肉或有極近高優物品才優先拿，否則全神貫注打王
+    if (priorityTarget && activeBoss && typeof activeBoss.x === 'number' && typeof activeBoss.y === 'number') {
+      // 若瀕死緊急吃肉或有極近高優物品才優先拿，否則全神貫注鎖定優先目標
       if (bestItem && (isCriticalHp || bestScore >= 5000000)) {
         currentMovementTarget = bestItem;
         const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
@@ -7707,21 +7909,23 @@
         return true;
       }
 
-      const bossDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
-      const targetRadius = config.bossKitingRadius || 220;
-      orbitalAngle += orbitalAngularSpeed * 0.45;
+      const targetDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
+      const targetRadius = priorityTarget.targetRadius || config.bossKitingRadius || 220;
+      const speedMult = priorityTarget.orbitSpeedMult || 0.45;
+      orbitalAngle += orbitalAngularSpeed * speedMult;
 
-      let rawTargetX = activeBoss.x + targetRadius * Math.cos(orbitalAngle);
-      let rawTargetY = activeBoss.y + targetRadius * Math.sin(orbitalAngle);
+      const rawTargetX = activeBoss.x + targetRadius * Math.cos(orbitalAngle);
+      const rawTargetY = activeBoss.y + targetRadius * Math.sin(orbitalAngle);
 
       const safeTarget = getSafeEvasionTarget(rawTargetX, rawTargetY, 70);
       issueMoveOrder(safeTarget.x, safeTarget.y);
 
-      const bossHpText = (typeof activeBoss.hp === 'number' && typeof activeBoss.maxHp === 'number')
+      const targetHpText = (typeof activeBoss.hp === 'number' && typeof activeBoss.maxHp === 'number' && activeBoss.maxHp > 0)
         ? ` (${Math.round((activeBoss.hp / activeBoss.maxHp) * 100)}%)`
         : '';
-      const bossName = activeBoss.name || activeBoss.kind || '首領';
-      updateStatus(`${mapLabel} 👑 迎戰首領 [${bossName}${bossHpText}]！閃避技能並保持距離 (${Math.round(bossDist)}px) 集中輸出...`);
+      const targetIcon = priorityTarget.icon || '👑';
+      const targetName = priorityTarget.label || (activeBoss.def && activeBoss.def.name) || activeBoss.name || activeBoss.kind || '首領';
+      updateStatus(`${mapLabel} ${targetIcon} 鎖定目標 [${targetName}${targetHpText}]！保持約 ${Math.round(targetRadius)}px 輸出並閃避危險 (目前 ${Math.round(targetDist)}px)...`);
       return true;
     }
 
