@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.14-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.15-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,15 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.15 (2026-12-01) - 修復台版 HANS / Jerry 服「我很強，自動選」無法勾選與原生選項同步卡死問題
+
+### 🐛 錯誤修復 (Bug Fixes)
+- **修復 `#fp-confirm` 常駐 DOM 隱藏時誤判為顯示中的問題 (`handleHansAutoPickConfirm`)**：
+  - 由於遊戲的 `#fp-confirm` 與 `#fp-yes` 元素平時即常駐於 DOM 並透過 `hidden` class 或 `display: none` 隱藏，舊版僅檢查元素是否存在導致函式恆為 `true`，進而阻斷 `syncNativeGameOptions()` 與 `syncHansAutoPickOption()` 的執行。
+  - 新增實際可見度判斷（`!fpConfirm.classList.contains('hidden') && fpConfirm.style.display !== 'none' && fpConfirm.offsetWidth > 0`），確保僅在確認視窗真正彈出時才自動點擊 `#fp-yes`，恢復「我很強，自動選」與所有台版原生選項正常勾選與同步。
 
 ---
 

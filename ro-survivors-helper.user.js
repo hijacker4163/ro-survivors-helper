@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.14
+// @version      2.0.15
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.14';
+  const SCRIPT_VERSION = '2.0.15';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -6384,7 +6384,9 @@
   function handleHansAutoPickConfirm() {
     const fpConfirm = document.getElementById('fp-confirm');
     const fpYes = document.getElementById('fp-yes');
-    if (!fpConfirm && !fpYes) return false;
+    if (!fpConfirm || fpConfirm.classList.contains('hidden') || fpConfirm.style.display === 'none' || fpConfirm.offsetWidth === 0) {
+      return false;
+    }
 
     if (config.hansAutoPick && fpYes) {
       if (typeof fpYes.onclick === 'function') {
