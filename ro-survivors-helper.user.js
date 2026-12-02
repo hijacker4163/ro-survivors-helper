@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.15
+// @version      2.0.16
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.15';
+  const SCRIPT_VERSION = '2.0.16';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4230,6 +4230,15 @@
           if (targetCard) {
             const isLocked = targetCard.classList.contains('locked') || targetCard.classList.contains('soon');
             if (isLocked) {
+              const allCards = stagesList ? Array.from(stagesList.querySelectorAll('.stg-card')) : [];
+              const fallbackCard = allCards.find(c => c.classList.contains('open') && !c.classList.contains('locked') && !c.classList.contains('soon'))
+                || [...allCards].reverse().find(c => !c.classList.contains('locked') && !c.classList.contains('soon'));
+              if (fallbackCard && !fallbackCard.classList.contains('sel')) {
+                updateStatus(`⚠️ 指定關卡 [${targetCfg.name}] 尚未解鎖，自動切換至最新可用關卡...`);
+                fallbackCard.click();
+                fallbackCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                return;
+              }
               updateStatus(`⚠️ 指定關卡 [${targetCfg.name}] 尚未解鎖，將使用當前可用關卡...`);
             } else {
               const isSelected = targetCard.classList.contains('sel');
@@ -5998,14 +6007,23 @@
           const isBasicMatch = isBasicAttackCard(rawText, rawName, card) ||
             normCleanName === '攻擊' || normCleanName === '普通攻擊' ||
             normCleanName === '普攻' || normCleanName === 'attack' ||
-            normCleanName === 'basicattack' || normCleanName === 'ataque';
+            normCleanName === 'basicattack' || normCleanName === 'ataque' ||
+            normCleanName.startsWith('攻擊') || normCleanName.startsWith('普通攻擊') ||
+            normCleanName.startsWith('attack') || normCleanName.startsWith('basicattack') ||
+            normCleanName.startsWith('ataque');
           if (isBasicMatch) {
             return { card, index: i, matchedPref: prefSkill };
           }
         } else {
-          const hitZh = normPrefZh && (normCleanName === normPrefZh || normCleanName.includes(normPrefZh));
-          const hitEn = normPrefEn && (normCleanName === normPrefEn || normCleanName.includes(normPrefEn));
-          if (hitZh || hitEn) {
+          // 雙向模糊比對：支援 "狂擊 (Bash)"、"狂擊"、"Bash" 等格式與卡片名稱互相包含
+          const prefTokens = [normPrefZh, normPrefEn];
+          const parenMatch = String(prefSkill).match(/^([^\(（]+)[\(（]([^\)）]+)[\)）]/);
+          if (parenMatch) {
+            prefTokens.push(normalizeTextForMatch(parenMatch[1]).replace(/\s+/g, ''));
+            prefTokens.push(normalizeTextForMatch(parenMatch[2]).replace(/\s+/g, ''));
+          }
+          const isFuzzyHit = prefTokens.some(t => t && t.length >= 2 && normCleanName && (normCleanName.includes(t) || t.includes(normCleanName)));
+          if (isFuzzyHit) {
             return { card, index: i, matchedPref: prefSkill };
           }
         }
@@ -6370,7 +6388,8 @@
    */
   function isHansAutoPickArmed() {
     if (document.body && document.body.classList.contains('fp-auto')) return true;
-    if (document.getElementById('fp-chip')) return true;
+    const fpChip = document.getElementById('fp-chip');
+    if (fpChip && !fpChip.classList.contains('hidden') && fpChip.style.display !== 'none' && fpChip.offsetWidth > 0) return true;
     const fpCheckAuto = document.getElementById('fp-check-auto');
     if (fpCheckAuto && fpCheckAuto.disabled && fpCheckAuto.checked) return true;
     return false;
@@ -7245,11 +7264,11 @@
       };
     }
 
-    // 2. 👑 大王 (MVP)
+    // 3. 👑 大王 (MVP)
     if ((def && def.boss === 'mvp') || em.mvp || em.isMvp || (em.stats && em.stats.mvp)) {
       return {
         enemy: em,
-        tier: 2,
+        tier: 3,
         key: 'mvp',
         icon: '👑',
         label: (def && def.name) || em.name || em.kind || 'MVP 首領',
@@ -7258,11 +7277,11 @@
       };
     }
 
-    // 3. 🔮 薩滿施法者 (t3_caster)
+    // 2. 🔮 薩滿施法者 (t3_caster)
     if (defId === 't3_caster' || em.kind === 't3_caster' || em.type === 't3_caster') {
       return {
         enemy: em,
-        tier: 3,
+        tier: 2,
         key: 'caster',
         icon: '🔮',
         label: '薩滿施法者',
@@ -7302,8 +7321,15 @@
     try {
       const seen = new Set();
       const candidates = [];
+      const canWalkAt = (game.walk && typeof game.walk.walkable === 'function')
+        ? (x, y) => game.walk.walkable(x, y)
+        : null;
       const addCandidate = (em) => {
         if (em && typeof em === 'object' && !seen.has(em)) {
+          // 過濾站在不可通行區域（例如哥布靈王座圍牆上的 MVP / 弓箭手），避免走位被看得到打不到的目標吸住
+          if (canWalkAt && typeof em.x === 'number' && typeof em.y === 'number' && !canWalkAt(em.x, em.y)) {
+            return;
+          }
           seen.add(em);
           candidates.push(em);
         }
@@ -7907,7 +7933,9 @@
         currentMovementTarget = bestItem;
         const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
         issueMoveOrder(safeTarget.x, safeTarget.y);
-        updateStatus(`${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`);
+        const msg = `${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`;
+        updateStatus(msg);
+        logMovementConsole(msg, safeTarget);
         return true;
       }
 
@@ -7927,7 +7955,9 @@
         : '';
       const targetIcon = priorityTarget.icon || '👑';
       const targetName = priorityTarget.label || (activeBoss.def && activeBoss.def.name) || activeBoss.name || activeBoss.kind || '首領';
-      updateStatus(`${mapLabel} ${targetIcon} 鎖定目標 [${targetName}${targetHpText}]！保持約 ${Math.round(targetRadius)}px 輸出並閃避危險 (目前 ${Math.round(targetDist)}px)...`);
+      const msg = `${mapLabel} ${targetIcon} 鎖定目標 [${targetName}${targetHpText}]！保持約 ${Math.round(targetRadius)}px 輸出並閃避危險 (目前 ${Math.round(targetDist)}px)...`;
+      updateStatus(msg);
+      logMovementConsole(msg, safeTarget);
       return true;
     }
 
@@ -7940,7 +7970,9 @@
       const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
       issueMoveOrder(safeTarget.x, safeTarget.y);
 
-      updateStatus(`${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`);
+      const msg = `${mapLabel} 🏃 智慧走位: [${bestName}] (距離 ${Math.round(bestDist)}px)`;
+      updateStatus(msg);
+      logMovementConsole(msg, safeTarget);
       return true;
     }
 
@@ -8233,7 +8265,8 @@
         // 🛡️ 當使用者正在操作助手面板或下拉選單時暫停點擊，防止奪走焦點造成選單縮回
         if (config.auto2xSpeed && !isUserInteractingWithHelper()) {
           const spdBtn = document.getElementById('spd-btn');
-          if (spdBtn && spdBtn.offsetParent !== null) {
+          const isSpdBtnVisible = spdBtn && !spdBtn.disabled && !spdBtn.classList.contains('hidden') && spdBtn.style.display !== 'none' && (spdBtn.offsetWidth > 0 || spdBtn.offsetHeight > 0);
+          if (isSpdBtnVisible) {
             const btnText = (spdBtn.textContent || '').trim().toLowerCase();
             const isOn = spdBtn.classList.contains('on');
             // 若為 1x (或未啟用 on) 或是可提升至更高倍速，自動點擊加速

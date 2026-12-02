@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.15-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.16-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,33 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.16 (2026-12-02) - 台版原生自動選/兩倍速穩定性強化、國際版神祇選卡模糊比對與哥布靈王座/薩滿走位優化
+
+### 🌟 核心更新與修復
+
+#### 1. 🇹🇼 台版 HANS / Jerry 服原生「我很強，自動選」與「兩倍速」強化
+- **第二局以後自動選卡穩定觸發 (`isHansAutoPickArmed`)**：
+  - 修正遊戲於第一局結束後僅隱藏 `#fp-chip` 而未從 DOM 移除，導致第二局誤判為已啟用而不再勾選的問題。現在會檢查 `#fp-chip` 實際可見度，確保每場遊戲皆會重新勾選並確認。
+- **兩倍速按鈕 (`#spd-btn`) 可見度判斷強化**：
+  - 移除在 `position: fixed` 元素上可能失效的 `offsetParent` 檢查，改以實際尺寸與 `hidden`/`display` 狀態判定，提升單人遠征自動開啟 2 倍速的成功率。
+
+#### 2. 👑 國際版 Lv 20 核心技能神祇 (Skill Deity) 選卡比對優化 (`findPreferredDeityCard`)
+- **普通攻擊前綴比對**：支援 `攻擊：雙手長矛 Deity` 等帶有武器後綴之神祇卡片名稱（`startsWith` 匹配）。
+- **一般技能雙向模糊比對**：自動拆解 `"狂擊 (Bash)"` 等中英括號格式，並採雙向包含比對，解決設定了指定技能卻仍退回選第一張卡片的問題。
+
+#### 3. 🎯 智慧走位地形過濾、薩滿優先級調升與 Console 追蹤日誌
+- **過濾不可通行區域目標 (`findPriorityCombatTarget`)**：
+  - 透過 `game.walk.walkable(em.x, em.y)` 過濾站在圍牆等不可通行區域的敵怪（如「哥布靈王座」開局在牆上的 `Goblin King` 與弓箭手），避免走位被看得到打不到的目標吸住；待王跳下地面後再立即鎖定。
+- **薩滿施法者 (`t3_caster`) 優先級調升**：
+  - 將優先鎖定順序調整為：**🗿 薩滿圖騰 (Tier 1) ➔ 🔮 薩滿施法者 (Tier 2) ➔ 👑 大王 MVP (Tier 3) ➔ ⚔️ 小王/精英 (Tier 4)**，確保場上同時有 MVP 與薩滿時優先清除薩滿。
+- **走位追蹤 Console 日誌 (`logMovementConsole`)**：
+  - 每 1.5 秒於 Console 印出 `[RO Movement]` 追蹤目標與移動座標，方便實機除錯。
+
+#### 4. 🗺️ 台版 HANS 選關卡未解鎖保護
+- 當指定關卡處於未解鎖 (`locked` / `soon`) 狀態時，自動搜尋並切換至畫面上開放中 (`.stg-card.open`) 或最後一個已解鎖關卡，避免停留在鎖定卡片上無法出發。
 
 ---
 
