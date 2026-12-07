@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.16-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.17-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,18 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.17 (2026-12-07) - 台版章節選擇擴充 (第三/四章) 與設定視窗關卡卡片即時同步
+
+### 🌟 核心更新與修復
+
+#### 1. 🇹🇼 台版 HANS / Jerry 服章節與關卡配置擴充
+- **新增第三章與第四章支援**：於多國語系與 `HANS_STAGES_CONFIG` 補齊 `ch_3`（第三章）、`ch_4`（第四章）及各關卡對應的 `chapter` 屬性，完善跨章節自動挑戰與篩選邏輯。
+
+#### 2. 🎛️ 設定視窗關卡卡片列表動態刷新 (`refreshModalStageCardsFromDom`)
+- **章節切換即時連動**：於設定視窗切換目標章節（`#ro-modal-chapter`）時，會自動點擊遊戲內對應章節分頁並即時重新渲染關卡卡片，支援從 DOM（`#stg-list .stg-card`）讀取最新解鎖狀態與選中標記。
 
 ---
 

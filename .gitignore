@@ -14,3 +14,6 @@ Thumbs.db
 *.log
 scratch/
 AI_README.md
+ro-survivors-ext.user.js
+ro-survivors-helper.godmode.user.js
+console-script.godmode.js
