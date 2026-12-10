@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.17
+// @version      2.0.18
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.17';
+  const SCRIPT_VERSION = '2.0.18';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4494,7 +4494,7 @@
       }
 
       // 1.2 升級方式切換: data-bank="0" (立即升級) vs data-bank="1" (累積升級)
-      const targetBankVal = config.levelUpMode === 'accumulate' ? '1' : '0';
+      const targetBankVal = isAnyAccumulateMode() ? '1' : '0';
       const bankBtn = document.querySelector(`#npc-dialog [data-bank="${targetBankVal}"]`) ||
                       document.querySelector(`[data-bank="${targetBankVal}"]`);
       if (bankBtn && !bankBtn.classList.contains('active')) {
@@ -6513,13 +6513,17 @@
 
         // 2. ESC 暫停面板與保存選卡/寶箱控制項
         const svCheck = document.getElementById('sv-check'); // 保存升級選卡
-        if (svCheck && svCheck.checked !== !!config.hansSaveCards) {
-          svCheck.checked = !!config.hansSaveCards;
+        // 若使用者選擇「技能累積 / 全部累積」或勾選「保存升級選卡」，皆於台版自動啟用 #sv-check
+        const wantSaveCards = !!config.hansSaveCards || isSkillAccumulateMode();
+        if (svCheck && svCheck.checked !== wantSaveCards) {
+          svCheck.checked = wantSaveCards;
           svCheck.dispatchEvent(new Event('change', { bubbles: true }));
         }
         const svCheckCh = document.getElementById('sv-check-ch'); // 保存寶箱
-        if (svCheckCh && svCheckCh.checked !== !!config.hansSaveChests) {
-          svCheckCh.checked = !!config.hansSaveChests;
+        // 若使用者選擇「寶箱累積 / 全部累積」或勾選「保存寶箱」，皆於台版自動啟用 #sv-check-ch
+        const wantSaveChests = !!config.hansSaveChests || isChestAccumulateMode();
+        if (svCheckCh && svCheckCh.checked !== wantSaveChests) {
+          svCheckCh.checked = wantSaveChests;
           svCheckCh.dispatchEvent(new Event('change', { bubbles: true }));
         }
         const fpCheck = document.getElementById('fp-check'); // 翻牌特效關閉
@@ -6616,23 +6620,57 @@
   // 7.1 組隊掉落物自動擲骰分寶 (Auto Loot Roll)
   // ==========================================
   let lastBankOpenedAt = 0; // 上次開啟累積升級的時間戳記 (用於秒數排程與等級線性自適應)
+  let runBankStartedAt = 0; // 單局開始計時戳記 (用於線性漸進開箱間隔)
+
+  function isSkillAccumulateMode() {
+    return config.levelUpMode === 'accumulate' || config.levelUpMode === 'accumulate_skill' || config.levelUpMode === 'accumulate_all';
+  }
+
+  function isChestAccumulateMode() {
+    return config.levelUpMode === 'accumulate_chest' || config.levelUpMode === 'accumulate_all';
+  }
+
+  function isAnyAccumulateMode() {
+    return isSkillAccumulateMode() || isChestAccumulateMode();
+  }
 
   /**
    * 判定累積升級 (Banked Upgrades) 是否已達開啟門檻
-   * 支援: immediate(即時開啟), interval_30(每30秒), interval_60(每60秒)
+   * 支援: immediate(即時開啟), linear(線性漸進), interval_30(每30秒), interval_60(每60秒)
    */
   function shouldTriggerBankOpen(game, bankCount) {
     if (!config.autoOpenBank) return false;
     const mode = config.bankTriggerMode || 'immediate';
     if (mode === 'immediate') return true;
 
+    const now = performance.now();
+    if (!runBankStartedAt || runBankStartedAt === 0) {
+      runBankStartedAt = now;
+    }
+
+    // 線性漸進模式：依本局經過時間動態調整開箱檢查間隔
+    if (mode === 'linear') {
+      const runSec = (game && typeof game.elapsedTime === 'number' && game.elapsedTime > 0)
+        ? game.elapsedTime
+        : (now - runBankStartedAt) / 1000;
+      if (runSec < 15) return true; // 前 15 秒有就開
+      // if (bankCount >= 4) return true; // 保底機制先隱藏，避免線性間隔被頻繁強制打斷
+      if (!lastBankOpenedAt || lastBankOpenedAt === 0) return true;
+      const elapsed = now - lastBankOpenedAt;
+      let targetMs = 60000;
+      if (runSec < 45) targetMs = 5000;       // 15~45 秒：每 5 秒檢查
+      else if (runSec < 90) targetMs = 10000; // 45~90 秒：每 10 秒檢查
+      else if (runSec < 300) targetMs = 20000;// 90~300 秒（5 分鐘內）：每 20 秒檢查
+      // 300 秒（5 分鐘）以上：每 60 秒檢查
+      return elapsed >= targetMs;
+    }
+
     // 強制保底：若累積點數達到 4 點以上，無論排程時間是否到達，立即開啟防卡死
-    if (bankCount >= 4) return true;
+    // if (bankCount >= 4) return true; // 保底機制先隱藏
 
     // 局內首次獲得累積點數時，若尚未開過箱，立即放行開啟
     if (!lastBankOpenedAt || lastBankOpenedAt === 0) return true;
 
-    const now = performance.now();
     const elapsed = now - lastBankOpenedAt;
 
     if (mode === 'interval_30') {
@@ -8133,6 +8171,8 @@
       lobbyIdleStartAt = 0;
       if (!isCurrentRunActive) {
         isCurrentRunActive = true;
+        runBankStartedAt = performance.now();
+        lastBankOpenedAt = 0;
         lastBankOpenedAt = performance.now(); // 局內重設累積開啟計時
         lastBattleWon = null; // 重置本局勝負捕獲狀態
         config.stats.runsStarted = (config.stats.runsStarted || 0) + 1;
@@ -8314,7 +8354,7 @@
         if (!isPickingCard) {
           // 若為累積升級模式且開啟自動批次開啟，檢查是否有累積的升級待開 (支援秒數排程與等級動態自適應)
           // 🛡️ 同樣在使用者操作助手介面時暫緩自動開箱點擊
-          if (config.levelUpMode === 'accumulate' && config.autoOpenBank && !isUserInteractingWithHelper()) {
+          if (isAnyAccumulateMode() && config.autoOpenBank && !isUserInteractingWithHelper()) {
             const bankBtn = document.getElementById('bank-btn');
             if (bankBtn && !bankBtn.disabled && !bankBtn.classList.contains('hidden') && bankBtn.classList.contains('has')) {
               const countStr = document.getElementById('bank-n')?.textContent || '1';
@@ -8327,7 +8367,15 @@
                 bankBtn.click();
                 window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', bubbles: true }));
                 // 開箱後不阻斷走位，讓走位持續運作直到 picker 正式渲染
-
+              }
+            } else if (IS_HANS_SERVER && !bankBtn) {
+              // 台版 HANS 伺服器：HUD 開啟按鈕 ID 非 #bank-btn，依排程直接派發 KeyB 觸發開啟
+              const bGame = getActiveBattleGame();
+              if (shouldTriggerBankOpen(bGame, 1)) {
+                lastBankOpenedAt = performance.now();
+                updateStatus(`📦 滿足排程條件，派發 B 鍵開啟累積選卡/寶箱...`);
+                window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', bubbles: true }));
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', bubbles: true }));
               }
             }
           }
@@ -9723,12 +9771,16 @@
     }
 
     let levelUpText = '';
-    if (config.levelUpMode === 'accumulate') {
+    if (isAnyAccumulateMode()) {
       const mode = config.bankTriggerMode || 'immediate';
       let freq = isEn ? 'Instant' : '即開';
+      if (mode === 'linear') freq = isEn ? 'Linear' : '線性';
       if (mode === 'interval_30') freq = '30s';
       if (mode === 'interval_60') freq = '60s';
-      levelUpText = isEn ? `📦 Bank(${freq})` : `📦 累積(${freq})`;
+      const typeLabel = isSkillAccumulateMode() && isChestAccumulateMode()
+        ? (isEn ? 'Bank All' : '全部累積')
+        : (isChestAccumulateMode() ? (isEn ? 'Bank Chest' : '寶箱累積') : (isEn ? 'Bank Skill' : '技能累積'));
+      levelUpText = `📦 ${typeLabel}(${freq})`;
     } else {
       levelUpText = isEn ? '⚡ Instant' : '⚡ 立即';
     }
@@ -9813,8 +9865,11 @@
 
     const isEn = config.lang === 'en';
     const diff = config.difficulty;
-    const isInstant = config.levelUpMode === 'instant';
-    const isAccumulate = config.levelUpMode === 'accumulate';
+    const isAccumulateSkill = config.levelUpMode === 'accumulate' || config.levelUpMode === 'accumulate_skill';
+    const isAccumulateChest = config.levelUpMode === 'accumulate_chest';
+    const isAccumulateAll = config.levelUpMode === 'accumulate_all';
+    const isAccumulate = isAccumulateSkill || isAccumulateChest || isAccumulateAll;
+    const isInstant = !isAccumulate;
     const isCustom = !!config.customDiffEnabled;
     const tierVal = Math.round(diff.tier) || 1;
 
@@ -10100,14 +10155,22 @@
             <div class="ro-diff-section-title">
               <span>⚡ ${isEn ? 'Level-up Strategy & Bank Schedule' : '升級方式與開箱排程 (Level-up Strategy)'}</span>
             </div>
-            <div class="ro-diff-cards-grid">
+            <div class="ro-diff-cards-grid" style="grid-template-columns: repeat(2, 1fr);">
               <div class="ro-diff-card ${isInstant ? 'active' : ''}" id="ro-diff-card-instant">
-                <div class="ro-diff-card-title">⚡ ${isEn ? 'Instant Level-up' : '立即升級 (Instant)'}</div>
-                <div class="ro-diff-card-desc">${isEn ? 'Standard: pauses game immediately on each level-up / chest, select cards one by one.' : '傳統模式：每次升級與寶箱即時暫停遊戲，單張即時挑選卡片。'}</div>
+                <div class="ro-diff-card-title">⚡ ${isEn ? 'Instant' : '立即升級'}</div>
+                <div class="ro-diff-card-desc">${isEn ? 'Pauses immediately on each level-up & chest.' : '每次升級與寶箱皆即時暫停挑選。'}</div>
               </div>
-              <div class="ro-diff-card ${isAccumulate ? 'active' : ''}" id="ro-diff-card-accumulate">
-                <div class="ro-diff-card-title">📦 ${isEn ? 'Accumulate Level-up' : '累積升級 (Accumulate)'}</div>
-                <div class="ro-diff-card-desc">${isEn ? 'No pause: points bank up, press B or click to bulk-select cards in one go.' : '戰鬥不暫停：升級點數儲存，按 B 或點擊一次連續批量選卡。'}</div>
+              <div class="ro-diff-card ${isAccumulateSkill ? 'active' : ''}" id="ro-diff-card-accumulate-skill">
+                <div class="ro-diff-card-title">📘 ${isEn ? 'Accumulate Skills' : '技能累積升級'}</div>
+                <div class="ro-diff-card-desc">${isEn ? 'Bank level-up cards; open chests immediately.' : '升級選卡先存起來，寶箱維持即時開啟。'}</div>
+              </div>
+              <div class="ro-diff-card ${isAccumulateChest ? 'active' : ''}" id="ro-diff-card-accumulate-chest">
+                <div class="ro-diff-card-title">🎁 ${isEn ? 'Accumulate Chests' : '寶箱累積升級'}</div>
+                <div class="ro-diff-card-desc">${isEn ? 'Bank chests; select level-up cards immediately.' : '寶箱先存起來，升級選卡維持即時挑選。'}</div>
+              </div>
+              <div class="ro-diff-card ${isAccumulateAll ? 'active' : ''}" id="ro-diff-card-accumulate-all">
+                <div class="ro-diff-card-title">📦 ${isEn ? 'Accumulate All' : '全部累積升級'}</div>
+                <div class="ro-diff-card-desc">${isEn ? 'Bank both level-up cards and chests.' : '升級選卡與寶箱皆存起來，不打斷戰鬥。'}</div>
               </div>
             </div>
 
@@ -10123,6 +10186,7 @@
                 <span>⏱️ ${isEn ? 'Open Frequency' : '開啟間隔排程'}</span>
                 <select id="ro-modal-bank-trigger" class="ro-diff-select-input" style="width: 170px; padding: 4px 8px; font-size: 11px;">
                   <option value="immediate" ${config.bankTriggerMode === 'immediate' ? 'selected' : ''}>⚡ ${isEn ? 'Immediate (Instant)' : '即時開啟 (累積即開)'}</option>
+                  <option value="linear" ${config.bankTriggerMode === 'linear' ? 'selected' : ''}>📈 ${isEn ? 'Linear (15s:0s→5s→10s→20s→60s)' : '線性漸進 (15秒內即開→5s→10s→20s→60s)'}</option>
                   <option value="interval_30" ${config.bankTriggerMode === 'interval_30' ? 'selected' : ''}>⏱️ ${isEn ? 'Every 30 Seconds' : '每 30 秒批次開啟'}</option>
                   <option value="interval_60" ${config.bankTriggerMode === 'interval_60' ? 'selected' : ''}>⏱️ ${isEn ? 'Every 60 Seconds' : '每 60 秒批次開啟'}</option>
                 </select>
@@ -10438,26 +10502,29 @@
 
     // 升級方式與開箱事件
     const cardInstant = document.getElementById('ro-diff-card-instant');
-    const cardAccumulate = document.getElementById('ro-diff-card-accumulate');
+    const cardAccumSkill = document.getElementById('ro-diff-card-accumulate-skill');
+    const cardAccumChest = document.getElementById('ro-diff-card-accumulate-chest');
+    const cardAccumAll = document.getElementById('ro-diff-card-accumulate-all');
     const bankOptionsDiv = document.getElementById('ro-diff-bank-options');
     const autoBankCb = document.getElementById('ro-diff-auto-bank');
     const bankTriggerSelModal = document.getElementById('ro-modal-bank-trigger');
     const customCb = document.getElementById('ro-diff-enable-custom');
     const slidersContainer = document.getElementById('ro-diff-sliders-container');
 
-    cardInstant.onclick = () => {
-      config.levelUpMode = 'instant';
-      cardInstant.classList.add('active');
-      cardAccumulate.classList.remove('active');
-      if (bankOptionsDiv) bankOptionsDiv.style.display = 'none';
-    };
-
-    cardAccumulate.onclick = () => {
-      config.levelUpMode = 'accumulate';
-      cardAccumulate.classList.add('active');
-      cardInstant.classList.remove('active');
-      if (bankOptionsDiv) bankOptionsDiv.style.display = 'block';
-    };
+    const levelUpCards = [
+      { el: cardInstant, mode: 'instant', showBank: false },
+      { el: cardAccumSkill, mode: 'accumulate_skill', showBank: true },
+      { el: cardAccumChest, mode: 'accumulate_chest', showBank: true },
+      { el: cardAccumAll, mode: 'accumulate_all', showBank: true }
+    ];
+    levelUpCards.forEach(({ el, mode, showBank }) => {
+      if (!el) return;
+      el.onclick = () => {
+        config.levelUpMode = mode;
+        levelUpCards.forEach(c => c.el?.classList.toggle('active', c.el === el));
+        if (bankOptionsDiv) bankOptionsDiv.style.display = showBank ? 'block' : 'none';
+      };
+    });
 
     if (autoBankCb) {
       autoBankCb.onchange = () => {

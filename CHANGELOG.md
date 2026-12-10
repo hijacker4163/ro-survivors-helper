@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.17-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.18-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,30 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.18 (2026-12-10) - 升級/寶箱四模式累積策略、台版暫停選單同步與線性漸進開箱排程
+
+### 🌟 核心更新與修復
+
+#### 1. 📦 升級與寶箱累積策略擴充（四模式選擇）
+- **細分累積模式**：將原本「立即 / 累積」兩選項擴充為 2×2 四模式：
+  - **⚡ 立即升級 (`instant`)**：升級選卡與寶箱皆即時暫停挑選。
+  - **📘 技能累積升級 (`accumulate_skill`)**：僅儲存升級選卡（台版自動勾選 `#sv-check`），寶箱維持即時開啟（向下相容舊 `accumulate` 設定）。
+  - **🎁 寶箱累積升級 (`accumulate_chest`)**：僅儲存寶箱（台版自動勾選 `#sv-check-ch`），升級選卡維持即時挑選。
+  - **📦 全部累積升級 (`accumulate_all`)**：同時儲存升級選卡與寶箱（台版同步勾選 `#sv-check` 與 `#sv-check-ch`）。
+
+#### 2. 📈 開啟間隔新增「線性漸進 (`linear`)」排程
+- **依局內經過時間動態調整檢查間隔**（保留累積滿 4 點強制保底開啟）：
+  - **0 ~ 15 秒**：即時開啟（前期快速成型）
+  - **15 ~ 45 秒**：每 **5 秒** 檢查一次
+  - **45 ~ 90 秒**：每 **10 秒** 檢查一次
+  - **90 ~ 300 秒（5 分鐘內）**：每 **20 秒** 檢查一次
+  - **300 秒（5 分鐘）以上**：每 **60 秒** 檢查一次
+- **台版觸發與計時修復**：
+  - 修正台版 HANS 伺服器因 HUD 按鈕非 `#bank-btn` 導致無法觸發開啟的問題，改於滿足排程時自動派發 `KeyB` 開啟累積選卡/寶箱。
+  - 進入新局（`isCurrentRunActive = true`）時自動歸零 `runBankStartedAt` 與 `lastBankOpenedAt`，並暫時隱藏 4 點強制保底機制以確保線性排程生效。
 
 ---
 
