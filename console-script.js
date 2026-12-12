@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18
+ * 版本: 2.0.18.1
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18';
+  const SCRIPT_VERSION = '2.0.18.1';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4046,6 +4046,8 @@
     const now = Date.now();
     const shop = document.querySelector('.shop-window');
     const merchant = /^(裝備|礦石)商人$/;
+    const limit = Number(panel.querySelector('#ro-sale-tier')?.value);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 11) return stop('請選擇出售 T 級上限');
     if (!allowed.length) return stop('請先勾選品質');
     if (sale.phase === 'ready') {
       if (visible(shop)) return stop('請先關閉已開啟的商店');
@@ -4084,6 +4086,27 @@
       get('#shop-close')?.click();
       return true;
     };
+    const sameSelection = (ids, total) => {
+      const rows = picked().map(c => saleItem(c, allowed));
+      return rows.length === ids.size && new Set(rows.map(i => i?.id)).size === ids.size &&
+        rows.every(i => i && ids.has(i.id)) && rows.reduce((sum,i) => sum + i.price, 0) === total &&
+        get('#shop-total')?.innerText.replace(/[,\s]/g, '') === '已選' + ids.size + '個·' + total + '卡普拉點數';
+    };
+    const dialog = document.getElementById('npc-dialog');
+    if (sale.phase === 'confirm') {
+      if (!visible(dialog)) return true;
+      const confirm = dialog.querySelector('#npc-options button.primary');
+      const offer = dialog.querySelector('#npc-text')?.innerText.replace(/\s/g, '');
+      const expected = sale.ids.size + '件物品，' + sale.total.toLocaleString('en-US') + '卡普拉點數賣給我如何？';
+      if (!merchant.test(dialog.querySelector('#npc-name')?.innerText.trim()) ||
+          ![expected, expected.replaceAll(',', '')].includes(offer) || !visible(confirm) || confirm.disabled || confirm.innerText.trim() !== '販賣' ||
+          !sameSelection(sale.ids, sale.total) || !config.enabled || sale.limit !== limit ||
+          sale.balance !== get('#shop-kafra')?.innerText) return stop('交易確認與選取不符，未確認出售');
+      sale.phase = 'sent';
+      note('已確認販賣，核對入帳中…');
+      confirm.click();
+      return true;
+    }
     if (sale.phase === 'sent') {
       if (cells().some(c => sale.ids.has(c.dataset.uid)) || !get('#shop-quality .q-chip')) return true;
       const points = text => Number(text?.replace(/[,\s]/g, '').replace(/卡普拉點數$/, ''));
@@ -4100,20 +4123,38 @@
     if (!items.length) return finish('沒有符合的裝備');
     const ids = new Set(items.map(i => i.id));
     if (ids.size !== items.length) return stop('裝備編號重複');
+    const selected = new Set();
+    let total = 0;
     for (const item of items) {
-      const cell = cells().find(c => c.dataset.uid === item.id);
+      const find = () => cells().find(c => c.dataset.uid === item.id);
+      const cell = find();
       if (!cell || saleItem(cell, allowed)?.price !== item.price) return stop('物品已變更');
+      // The shop renders the tier only after marking an item. Ignore stale descriptions.
+      const info = get('#shop-info');
+      const observer = new MutationObserver(() => {});
+      observer.observe(info, { childList: true, subtree: true, characterData: true });
       cell.click();
+      const fresh = observer.takeRecords().length > 0 || info !== get('#shop-info');
+      observer.disconnect();
+      const marked = find();
+      if (!marked?.classList.contains('picked')) return stop('無法確認選取');
+      const detail = get('#shop-info')?.innerText || '';
+      const tiers = [...detail.split('·')[0].matchAll(/T(?:ier)?\s*([1-9]\d*)(?![\d.])/gi)];
+      if (!fresh || tiers.length !== 1 || Number(tiers[0][1]) > limit ||
+          !detail.includes(sellNames[item.quality]) || /已插卡|已鑲嵌|已精煉|已升星/.test(detail)) {
+        marked.click();
+        if (find()?.classList.contains('picked')) return stop('無法取消標記');
+        continue;
+      }
+      selected.add(item.id);
+      total += item.price;
     }
-    const total = items.reduce((sum, i) => sum + i.price, 0);
-    const selection = picked().map(c => saleItem(c, allowed));
+    if (!selected.size) return finish('沒有符合 T 級的裝備，已保留其餘物品');
     const btn = get('#shop-sell-btn');
-    if (selection.length !== ids.size || new Set(selection.map(i => i?.id)).size !== ids.size ||
-        selection.some(i => !i || !ids.has(i.id)) ||
-        get('#shop-total')?.innerText.replace(/[,\s]/g, '') !== '已選' + ids.size + '個·' + total + '卡普拉點數' ||
-        !visible(btn) || btn.disabled || !enabled.checked || !config.enabled) return stop('選取或總價不符，請手動取消標記');
-    sale = { phase: 'sent', ids, total, balance: get('#shop-kafra')?.innerText, start: now };
-    note('已送出 ' + ids.size + ' 件，若有確認視窗請手動確認');
+    if (!sameSelection(selected, total) || !visible(btn) || btn.disabled || !enabled.checked || !config.enabled)
+      return stop('選取或總價不符，請手動取消標記');
+    sale = { phase: 'confirm', ids: selected, total, limit, balance: get('#shop-kafra')?.innerText, start: now };
+    note('核對 ' + selected.size + ' 件裝備的商人報價…');
     btn.click();
     return true;
   }
@@ -8369,7 +8410,8 @@
       case 'STAGES_WINDOW':
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
-        if (IS_HANS_SERVER && state === 'LOBBY') {
+        if (IS_HANS_SERVER && (state === 'LOBBY' ||
+            (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
           } catch (error) {
@@ -11972,6 +12014,13 @@
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
             ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}">${name}</label>`).join('')}
           </div>
+          <label>只賣以下等階（含）
+            <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
+              <option value="">請選擇上限</option>
+              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '">T' + (i+1) + ' 以下</option>').join('')}
+            </select>
+          </label>
+          <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">僅本頁有效。跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
         </div>` : ''}
 
