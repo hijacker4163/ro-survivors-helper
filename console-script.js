@@ -4151,6 +4151,9 @@
       const filterButton = () => panel.querySelector('#bgf-inv-btn');
       const filter = selector => panel.querySelector('#bgf-inv ' + selector);
       const grid = () => panel.querySelector('#cp-inventory');
+      const inventoryRow = uid => [...(grid()?.querySelectorAll(':scope > .item-cell[data-uid]') || [])]
+        .find(cell => cell.dataset.uid === uid);
+      const selectedUid = grid()?.querySelector(':scope > .item-cell.sel[data-uid]')?.dataset.uid;
       const category = selector => grid()?.parentElement.querySelector('.inv-filters [data-f]' + selector);
       const originalCategory = category('.active')?.dataset.f;
       const originallyExpanded = filterButton()?.getAttribute('aria-expanded') === 'true';
@@ -4178,6 +4181,7 @@
           if (button && !button.classList.contains('active')) button.click();
         }
         if (originalCategory !== 'all') category('[data-f="' + originalCategory + '"]')?.click();
+        if (selectedUid && !inventoryRow(selectedUid)?.classList.contains('sel')) inventoryRow(selectedUid)?.click();
         if (!originallyExpanded && filterButton()?.getAttribute('aria-expanded') === 'true') filterButton().click();
       };
       if (originalOptions.some(([, value]) => value === undefined) || !grid()) return null;
@@ -4194,7 +4198,24 @@
         const changed = originalCategory !== 'all' || originalQualities.length > 0 ||
           originalOptions.some(([key, value]) => select(key)?.value !== value);
         if (changed && grid() === previousGrid && !observer.takeRecords().length) return null;
-        return new Set([...grid().querySelectorAll(':scope > .item-cell[data-uid]:not(.equipped):not(.locked)')].map(cell => cell.dataset.uid));
+        const tierIds = [...grid().querySelectorAll(':scope > .item-cell[data-uid]:not(.equipped)')]
+          .map(cell => cell.dataset.uid);
+        const unprotectedIds = new Set();
+        for (const uid of tierIds) {
+          const row = inventoryRow(uid);
+          if (!row) continue;
+          // HANS uses the 'locked' CSS class for job-restricted gear. The lock button
+          // shows whether the selected item actually has sale protection.
+          const alreadySelected = row.classList.contains('sel');
+          const previousLock = panel.querySelector('#cp-safe');
+          if (!alreadySelected) row.click();
+          const selected = grid()?.querySelector(':scope > .item-cell.sel[data-uid]');
+          const lock = panel.querySelector('#cp-safe');
+          if (selected?.dataset.uid === uid && (alreadySelected || lock !== previousLock) &&
+              saleElementVisible(lock) && !lock.disabled &&
+              /^🔒\s*上鎖$/.test(lock.innerText.trim())) unprotectedIds.add(uid);
+        }
+        return unprotectedIds;
       } finally {
         observer.disconnect();
       }
@@ -4229,6 +4250,11 @@
       }
       const tierIds = readSaleTierIds(limit);
       if (!tierIds) return stop('無法從背包讀取 Tier');
+      if (!tierIds.size) {
+        sale = { phase: 'done' };
+        note('沒有確認為未上鎖且符合 T 級的裝備');
+        return true;
+      }
       sale = { phase: 'walk', start: now, next: 0, tierIds };
     }
     if (now - sale.start > 25000) return stop('商店逾時，請檢查畫面');

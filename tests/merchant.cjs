@@ -13,7 +13,7 @@ const dom=new JSDOM(`<div id="ro-sale"><input type="checkbox" id="ro-sale-on"><i
 <select data-bk="mk"><option value="">不限</option><option value="boss" selected>首領</option></select>
 </div>
 <div><div class="inv-filters"><button data-f="all">全部</button><button class="active" data-f="weapon">武器</button></div>
-<div id="cp-inventory"></div></div></div>
+<div id="cp-inventory"></div></div><div id="fixture-gear-detail"></div></div>
 <button id="lobby-prompt">和裝備商人交談 空白鍵</button>
 <div class="shop-window" hidden><div class="ro-title">裝備商人</div><div id="shop-sell"><div id="shop-filters"><b class="active" data-f="all"></b></div>
 <div id="shop-quality"><button class="q-chip" data-q="1">優良 1</button><button class="q-chip" data-q="3">史詩 1</button></div>
@@ -40,8 +40,16 @@ function renderInventory() {
   for (const [id, tier] of actualTier) {
     if (tier < Number(native('t0').value) || tier > Number(native('t1').value)) continue;
     const cell = document.createElement('div');
-    cell.className = id === 1 ? 'item-cell equipped' : id === 2 ? 'item-cell locked' : 'item-cell';
+    cell.className = id === 1 ? 'item-cell equipped' : id === 0 ? 'item-cell locked' : 'item-cell';
     cell.dataset.uid = id;
+    cell.onclick = () => {
+      grid.querySelector('.sel')?.classList.remove('sel');
+      cell.classList.add('sel');
+      const lock = document.createElement('button');
+      lock.id = 'cp-safe';
+      lock.textContent = id === 2 ? '🔓 解鎖' : '🔒 上鎖';
+      $('#fixture-gear-detail').replaceChildren(lock);
+    };
     grid.append(cell);
   }
 }
@@ -72,7 +80,7 @@ const [tick, reset, applySettings] = Function('document', 'config', 'getComputed
 )(document, config, () => ({ visibility: 'visible' }), () => { savedSettings = JSON.parse(JSON.stringify(config)); }, dom.window.Event);
 const apply = () => applySettings({ currentTarget: $('#ro-sale') });
 function stock(){
-bag.innerHTML=['q1','q1 worn','q1 locked','q4','q1','q1','q1','q1','q1','q3'].map((c,i)=>`<div class="item-cell shop-cell ${c}" data-uid="${i}" ${i===4?'data-card="1"':''}><img src="assets/items/1420.png">${i===5?'<span>+8</span>':''}<span class="price">65</span></div>`).join('');
+bag.innerHTML=['q1','q1 worn','q1','q4','q1','q1','q1','q1','q1','q3'].map((c,i)=>`<div class="item-cell shop-cell ${c}" data-uid="${i}" ${i===4?'data-card="1"':''}><img src="assets/items/1420.png">${i===5?'<span>+8</span>':''}<span class="price">65</span></div>`).join('');
 for(const e of bag.children)e.onclick=()=>{
   e.classList.toggle('picked');
   const id=Number(e.dataset.uid);
@@ -169,5 +177,6 @@ assert.equal(savedSettings.autoSellEnabled, true);
 console.log('PASS missing filters and an in-progress edit preserve both switches');
 console.log('PASS HANS epic quote with exact warning and rejection of mismatched warning');
 console.log('PASS native Tier overrides shop name, handles 改³, restores filters, and excludes unknown tiers');
+console.log('PASS job-restricted but unlocked gear is sold; genuinely locked gear is kept');
 console.log('PASS stale details, mismatch, and two-step sale');
 console.log('PASS disabled, startup, return, protection, single submission, manual selection');
