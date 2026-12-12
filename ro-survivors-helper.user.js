@@ -4123,6 +4123,78 @@
     return Number.isSafeInteger(price) && price > 0 ? { id: cell.dataset.uid, price, quality: Number(match[1] || 0) } : null;
   }
 
+  function readSaleTierIds(limit) {
+    const charButton = document.getElementById('lobby-char');
+    const panel = document.getElementById('charpanel');
+    const close = panel?.querySelector('#cp-back');
+    if (!saleElementVisible(charButton) || !close || close.disabled || saleElementVisible(panel)) return null;
+    charButton.click();
+    if (!saleElementVisible(panel)) return null;
+
+    const tab = selector => panel.querySelector('.tab-btn' + selector);
+    const previousTab = tab('.active')?.dataset.tab;
+    let restoreFilters;
+    try {
+      const inventory = tab('[data-tab="inv"]');
+      if (!inventory) return null;
+      if (!inventory.classList.contains('active')) inventory.click();
+      const filterButton = () => panel.querySelector('#bgf-inv-btn');
+      const filter = selector => panel.querySelector('#bgf-inv ' + selector);
+      const grid = () => panel.querySelector('#cp-inventory');
+      const category = selector => grid()?.parentElement.querySelector('.inv-filters [data-f]' + selector);
+      const originalCategory = category('.active')?.dataset.f;
+      const originallyExpanded = filterButton()?.getAttribute('aria-expanded') === 'true';
+      if (!filterButton() || !originalCategory) return null;
+      if (!originallyExpanded) filterButton().click();
+
+      const select = key => filter('select[data-bk="' + key + '"]');
+      const keys = ['t1', 't0', 'set', 'mk'];
+      const originalOptions = keys.map(key => [key, select(key)?.value]);
+      const qualityButton = quality => filter('[data-bq="' + quality + '"]');
+      const originalQualities = [...panel.querySelectorAll('#bgf-inv [data-bq].active')].map(button => button.dataset.bq);
+      const setOption = (key, value) => {
+        const control = select(key);
+        if (!control || ![...control.options].some(option => option.value === value)) return false;
+        if (control.value !== value) {
+          control.value = value;
+          control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return select(key)?.value === value;
+      };
+      restoreFilters = () => {
+        for (const [key, value] of originalOptions) if (value !== undefined) setOption(key, value);
+        for (const quality of originalQualities) {
+          const button = qualityButton(quality);
+          if (button && !button.classList.contains('active')) button.click();
+        }
+        if (originalCategory !== 'all') category('[data-f="' + originalCategory + '"]')?.click();
+        if (!originallyExpanded && filterButton()?.getAttribute('aria-expanded') === 'true') filterButton().click();
+      };
+      if (originalOptions.some(([, value]) => value === undefined) || !grid()) return null;
+      const all = category('[data-f="all"]');
+      if (!all) return null;
+      const previousGrid = grid();
+      const observer = new MutationObserver(() => {});
+      observer.observe(previousGrid.parentElement, { childList: true, subtree: true });
+      try {
+        if (originalCategory !== 'all') all.click();
+        for (const quality of originalQualities) qualityButton(quality)?.click();
+        if (!setOption('t0', '1') || !setOption('set', '') || !setOption('mk', '') || !setOption('t1', String(limit)) ||
+            !category('.active[data-f="all"]') || filter('[data-bq].active') || !grid()) return null;
+        const changed = originalCategory !== 'all' || originalQualities.length > 0 ||
+          originalOptions.some(([key, value]) => select(key)?.value !== value);
+        if (changed && grid() === previousGrid && !observer.takeRecords().length) return null;
+        return new Set([...grid().querySelectorAll(':scope > .item-cell[data-uid]:not(.equipped):not(.locked)')].map(cell => cell.dataset.uid));
+      } finally {
+        observer.disconnect();
+      }
+    } finally {
+      restoreFilters?.();
+      if (previousTab && previousTab !== 'inv') tab('[data-tab="' + previousTab + '"]')?.click();
+      close.click();
+    }
+  }
+
   function merchantTick() {
     if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
     const allowed = config.autoSellQualities;
@@ -4141,7 +4213,13 @@
         note('等待目前的商店關閉後再自動販賣');
         return true;
       }
-      sale = { phase: 'walk', start: now, next: 0 };
+      if (visible(document.getElementById('charpanel'))) {
+        note('等待角色背包關閉後再檢查 Tier');
+        return true;
+      }
+      const tierIds = readSaleTierIds(limit);
+      if (!tierIds) return stop('無法從背包讀取 Tier');
+      sale = { phase: 'walk', start: now, next: 0, tierIds };
     }
     if (now - sale.start > 25000) return stop('商店逾時，請檢查畫面');
     if (!visible(shop)) {
@@ -4217,17 +4295,18 @@
     const ordinary = get('#shop-quality [data-q="0"] small');
     if (allowed.includes(0) && (!ordinary || !/^\d+$/.test(ordinary.textContent) ||
         items.filter(item => item.quality === 0).length > Number(ordinary.textContent))) return stop('普通裝備數量不符');
-    if (!items.length) return finish('沒有符合的裝備');
-    const ids = new Set(items.map(i => i.id));
-    if (ids.size !== items.length) return stop('裝備編號重複');
+    const candidates = items.filter(item => sale.tierIds.has(item.id));
+    if (!candidates.length) return finish('沒有同時符合品質、Tier 和販賣條件的裝備');
+    const ids = new Set(candidates.map(i => i.id));
+    if (ids.size !== candidates.length) return stop('裝備編號重複');
     const selected = new Set();
     let total = 0;
     let epicOrLegendaryCount = 0;
-    for (const item of items) {
+    for (const item of candidates) {
       const find = () => cells().find(c => c.dataset.uid === item.id);
       const cell = find();
       if (!cell || saleItem(cell, allowed)?.price !== item.price) return stop('物品已變更');
-      // The shop renders the tier only after marking an item. Ignore stale descriptions.
+      // Confirm the merchant response belongs to the selected gear before trusting its details.
       const info = get('#shop-info');
       const observer = new MutationObserver(() => {});
       observer.observe(info, { childList: true, subtree: true, characterData: true });
@@ -4237,8 +4316,7 @@
       const marked = find();
       if (!marked?.classList.contains('picked')) return stop('無法確認選取');
       const detail = get('#shop-info')?.innerText || '';
-      const tiers = [...detail.split('·')[0].matchAll(/T(?:ier)?\s*([1-9]\d*)(?![\d.])/gi)];
-      if (!fresh || tiers.length !== 1 || Number(tiers[0][1]) > limit ||
+      if (!fresh ||
           !detail.includes(sellNames[item.quality]) || /已插卡|已鑲嵌|已精煉|已升星/.test(detail)) {
         marked.click();
         if (find()?.classList.contains('picked')) return stop('無法取消標記');
