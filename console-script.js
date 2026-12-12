@@ -2657,28 +2657,49 @@
     }, durationMs);
   }
 
-  function walkToHansCaptain(label) {
-    const stage = document.getElementById('stage')?.getBoundingClientRect();
-    const target = label?.getBoundingClientRect();
-    if (!stage?.width || !stage.height || !target?.width || !target.height) return false;
-    updateStatus('🏰 大廳：走向遠征隊長...');
-    if (isWalkingToNpc) return true;
+  function clickHansCaptainGround(stage, x, y) {
+    const canvas = document.elementFromPoint(x, y);
+    if (!canvas?.matches('canvas.ro-cursor, canvas.world3d') || !stage.contains(canvas)) return false;
+    const pointer = {
+      clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse',
+      isPrimary: true, bubbles: true, cancelable: true
+    };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
+    return true;
+  }
 
-    // The HANS lobby camera follows the character. NPC labels sit above their feet.
-    const x = target.left + target.width / 2;
-    const y = target.bottom + Math.min(145, stage.height * 0.12);
-    const dx = x - (stage.left + stage.width / 2);
-    const dy = y - (stage.top + stage.height / 2);
+  function walkToHansCaptain(label) {
+    const stage = document.getElementById('stage');
+    const bounds = stage?.getBoundingClientRect();
+    const target = label?.getBoundingClientRect();
+    if (!bounds?.width || !bounds.height || !target?.width || !target.height) return false;
+    updateStatus('🏰 大廳：走向遠征隊長...');
+    const now = performance.now();
     const previous = hansCaptainStep;
-    const stalled = previous && Math.hypot(x - previous.x, y - previous.y) < 8
-      ? previous.stalled + 1 : 0;
-    hansCaptainStep = { x, y, stalled };
+    if (isWalkingToNpc || now < (previous?.pathUntil || 0)) return true;
+
+    // The captain label ends above his head. The player label starts near their feet.
+    const player = document.querySelector('#lobby-labels .lobby-name.self')?.getBoundingClientRect();
+    const x = target.left + target.width / 2;
+    const y = target.bottom + Math.min(190, bounds.height * 0.15);
+    const dx = x - (player?.width ? player.left + player.width / 2 : bounds.left + bounds.width / 2);
+    const dy = y - (player?.height ? player.top : bounds.top + bounds.height * 0.55);
+    const distance = Math.hypot(dx, dy);
+    const stalled = previous && previous.distance - distance < 8 ? previous.stalled + 1 : 0;
+    const lastPath = previous?.lastPath ?? -Infinity;
+    hansCaptainStep = { distance, stalled, lastPath };
+    if ((!previous || stalled >= 3) && now - lastPath >= 4500 && clickHansCaptainGround(stage, x, y)) {
+      // Movement keys cancel a click-to-walk route. Give the native route time to progress.
+      Object.assign(hansCaptainStep, { lastPath: now, pathUntil: now + 1900, stalled: 0 });
+      return true;
+    }
 
     const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
     const vertical = dy < 0 ? { key: 'w', code: 'KeyW' } : { key: 's', code: 'KeyS' };
     const keys = [];
     if (Math.abs(dx) >= 45) keys.push(horizontal);
-    if (Math.abs(dy) >= 55) keys.push(vertical);
+    if (Math.abs(dy) >= 72) keys.push(vertical);
     if (stalled) {
       // Try one axis at a time if the direct route runs into scenery.
       const first = Math.abs(dx) > Math.abs(dy) ? vertical : horizontal;
@@ -2687,7 +2708,7 @@
     } else if (!keys.length) {
       keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
     }
-    const duration = Math.min(320, Math.max(105, Math.round(Math.hypot(dx, dy) / 2)));
+    const duration = Math.min(320, Math.max(105, Math.round(distance / 2)));
     isWalkingToNpc = true;
     pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
     return true;
