@@ -1996,6 +1996,9 @@
   const defaultConfig = {
     lang: 'zh',               // 介面語言: 'zh' (繁體中文, 預設), 'en' (English)
     enabled: false,           // 總開關 (預設關閉，由玩家手動點擊啟動)
+    autoSellEnabled: false,
+    autoSellQualities: [],
+    autoSellTier: 0,
     autoEnterMap: true,       // 自動進入怪獸地圖
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
     autoAcceptPartyCheck: false, // 🤝 組隊自動同意出發 (相容性保留)
@@ -2102,6 +2105,10 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         const merged = Object.assign({}, defaultConfig, parsed);
+        merged.autoSellEnabled = merged.autoSellEnabled === true;
+        merged.autoSellQualities = Array.isArray(merged.autoSellQualities)
+          ? [...new Set(merged.autoSellQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
+        if (!Number.isInteger(merged.autoSellTier) || merged.autoSellTier < 1 || merged.autoSellTier > 11) merged.autoSellTier = 0;
 
         // 依使用者需求：每次重整網頁時，統計數據 (進圖、通關、失敗、中斷) 自動重置為 0，保持當前會話全新統計
         merged.stats = Object.assign({}, defaultConfig.stats);
@@ -2466,6 +2473,7 @@
   // ==========================================
   let isPickingCard = false;
   let isWalkingToNpc = false;
+  let hansCaptainStep = null;
   let isSelectingLobby = false;
   let hasBanishedInThisPick = false;
   let pickerRetryTimer = null;
@@ -2645,6 +2653,7 @@
       window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
     }
     isWalkingToNpc = false;
+    hansCaptainStep = null;
   }
 
   function pressMoveKeys(keys, durationMs, callback) {
@@ -2657,6 +2666,42 @@
       }
       if (callback) callback();
     }, durationMs);
+  }
+
+  function walkToHansCaptain(label) {
+    const stage = document.getElementById('stage')?.getBoundingClientRect();
+    const target = label?.getBoundingClientRect();
+    if (!stage?.width || !stage.height || !target?.width || !target.height) return false;
+    updateStatus('🏰 大廳：走向遠征隊長...');
+    if (isWalkingToNpc) return true;
+
+    // The HANS lobby camera follows the character. NPC labels sit above their feet.
+    const x = target.left + target.width / 2;
+    const y = target.bottom + Math.min(145, stage.height * 0.12);
+    const dx = x - (stage.left + stage.width / 2);
+    const dy = y - (stage.top + stage.height / 2);
+    const previous = hansCaptainStep;
+    const stalled = previous && Math.hypot(x - previous.x, y - previous.y) < 8
+      ? previous.stalled + 1 : 0;
+    hansCaptainStep = { x, y, stalled };
+
+    const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
+    const vertical = dy < 0 ? { key: 'w', code: 'KeyW' } : { key: 's', code: 'KeyS' };
+    const keys = [];
+    if (Math.abs(dx) >= 45) keys.push(horizontal);
+    if (Math.abs(dy) >= 55) keys.push(vertical);
+    if (stalled) {
+      // Try one axis at a time if the direct route runs into scenery.
+      const first = Math.abs(dx) > Math.abs(dy) ? vertical : horizontal;
+      const second = first === vertical ? horizontal : vertical;
+      keys.splice(0, keys.length, stalled % 2 ? first : second);
+    } else if (!keys.length) {
+      keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    }
+    const duration = Math.min(320, Math.max(105, Math.round(Math.hypot(dx, dy) / 2)));
+    isWalkingToNpc = true;
+    pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
+    return true;
   }
 
   function isCaptainPrompt(text) {
@@ -3107,6 +3152,7 @@
    */
   function setControllerEnabled(enabled) {
     config.enabled = !!enabled;
+    sale = { phase: 'ready' };
     config._runningBeforeReload = config.enabled;
     const toggleBtn = document.getElementById('ro-h-toggle-btn');
     if (toggleBtn) {
@@ -4025,6 +4071,193 @@
     return false;
   }
 
+  // HANS merchant automation.
+  const sellNames = ['普通', '優良', '稀有', '史詩', '傳說'];
+  let sale = { phase: 'ready' };
+  const merchantName = /^(裝備|礦石)商人$/;
+  const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+
+  function showSaleStatus(message) {
+    const output = document.querySelector('#ro-sale output');
+    if (output) output.textContent = message;
+  }
+
+  function skipMerchantSale(reason) {
+    const { phase, shop } = sale;
+    sale = { phase: 'done' };
+    showSaleStatus('本次略過販賣：' + reason);
+    if (phase === 'confirm') {
+      const dialog = document.getElementById('npc-dialog');
+      const cancel = [...(dialog?.querySelectorAll('#npc-options button') || [])]
+        .find(button => button.innerText.trim() === '取消');
+      const offer = dialog?.querySelector('#npc-text')?.innerText || '';
+      if (saleElementVisible(dialog) && merchantName.test(dialog.querySelector('#npc-name')?.innerText.trim()) &&
+          offer.includes('賣給我如何？') && saleElementVisible(cancel) && !cancel.disabled) cancel.click();
+    }
+    if (saleElementVisible(shop)) shop.querySelector('#shop-close')?.click();
+    return true;
+  }
+
+  function applySaleSettings(event) {
+    const panel = event.currentTarget;
+    config.autoSellEnabled = panel.querySelector('#ro-sale-on').checked;
+    config.autoSellQualities = [...panel.querySelectorAll('[data-quality]:checked')].map(input => Number(input.dataset.quality));
+    config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
+    saveConfig();
+    if (sale.phase === 'sent') return; // Keep verifying an already submitted transaction.
+    if (['opening', 'scan', 'confirm'].includes(sale.phase)) {
+      skipMerchantSale('販賣設定已變更，下次回到大廳時套用');
+      return;
+    }
+    sale = { phase: 'ready' };
+    showSaleStatus(config.autoSellEnabled ? '自動賣裝已開啟' : '自動賣裝已關閉');
+  }
+
+  function saleItem(cell, allowed) {
+    const match = /^item-cell shop-cell(?: q([0-4]))?(?: picked)?$/.exec(cell.className);
+    if (!match || !cell.dataset.uid || 'card' in cell.dataset ||
+        !allowed.includes(Number(match[1] || 0)) || cell.children.length !== 2 ||
+        !cell.children[0].matches('img[src^="assets/items/"]') ||
+        !cell.children[1].matches('span.price')) return null;
+    const price = Number(cell.children[1].textContent.replace(/,/g, ''));
+    return Number.isSafeInteger(price) && price > 0 ? { id: cell.dataset.uid, price, quality: Number(match[1] || 0) } : null;
+  }
+
+  function merchantTick() {
+    if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
+    const allowed = config.autoSellQualities;
+    const limit = config.autoSellTier;
+    const note = showSaleStatus;
+    const stop = skipMerchantSale;
+    const visible = saleElementVisible;
+    const now = Date.now();
+    const shop = document.getElementById('shop-close')?.closest('.shop-window');
+    if (sale.phase === 'ready') {
+      if (!allowed.length || !limit) {
+        note(!allowed.length && !limit ? '請選擇出售品質與 T 級上限' : !allowed.length ? '請選擇出售品質' : '請選擇 T 級上限');
+        return false;
+      }
+      if (visible(shop)) {
+        note('等待目前的商店關閉後再自動販賣');
+        return true;
+      }
+      sale = { phase: 'walk', start: now, next: 0 };
+    }
+    if (now - sale.start > 25000) return stop('商店逾時，請檢查畫面');
+    if (!visible(shop)) {
+      if (sale.phase === 'opening') return true;
+      if (sale.phase !== 'walk') return stop('商店已關閉，請核對背包');
+      const prompt = document.getElementById('lobby-prompt');
+      if (visible(prompt) && /^和(裝備|礦石)商人交談/.test(prompt.innerText)) {
+        sale.phase = 'opening';
+        prompt.click();
+      } else if (now >= sale.next) {
+        const npc = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+          .find(e => visible(e) && merchantName.test(e.innerText.trim()));
+        if (npc) clickOnNpc(npc);
+        sale.next = now + 3000;
+        note('前往商人…');
+      }
+      return true;
+    }
+    const get = selector => shop.querySelector(selector);
+    if (!merchantName.test(get('.ro-title')?.innerText.trim())) return stop('商人不符');
+    if (sale.phase === 'opening') {
+      sale.shop = shop;
+      sale.phase = 'scan';
+      if (!visible(get('#shop-sell'))) get('[data-shop="sell"]')?.click();
+      return true;
+    }
+    if (!visible(get('#shop-sell')) || !get('#shop-filters .active[data-f="all"]')) return stop('販賣頁或分類已變更');
+    const cells = () => [...shop.querySelectorAll('#shop-items > .shop-cell')];
+    const picked = () => cells().filter(c => c.classList.contains('picked'));
+    const finish = text => {
+      sale.phase = 'done';
+      note(text);
+      get('#shop-close')?.click();
+      return true;
+    };
+    const sameSelection = (ids, total) => {
+      const rows = picked().map(c => saleItem(c, allowed));
+      return rows.length === ids.size && new Set(rows.map(i => i?.id)).size === ids.size &&
+        rows.every(i => i && ids.has(i.id)) && rows.reduce((sum,i) => sum + i.price, 0) === total &&
+        get('#shop-total')?.innerText.replace(/[,\s]/g, '') === '已選' + ids.size + '個·' + total + '卡普拉點數';
+    };
+    const dialog = document.getElementById('npc-dialog');
+    if (sale.phase === 'confirm') {
+      if (!visible(dialog)) return true;
+      const confirm = dialog.querySelector('#npc-options button.primary');
+      const offer = dialog.querySelector('#npc-text')?.innerText.replace(/\s/g, '');
+      const expected = sale.ids.size + '件物品，' + sale.total.toLocaleString('en-US') + '卡普拉點數賣給我如何？';
+      let matchingOffer = [expected, expected.replaceAll(',', '')].includes(offer);
+      if (sale.epicOrLegendaryCount > 0) {
+        // HANS appends a warning to the normal quote when the sale includes epic or legendary gear.
+        const warning = '當中有' + sale.epicOrLegendaryCount + '件是史詩或傳說物品。';
+        matchingOffer ||= [expected + warning, expected.replaceAll(',', '') + warning].includes(offer);
+      }
+      if (!merchantName.test(dialog.querySelector('#npc-name')?.innerText.trim()) ||
+          !matchingOffer || !visible(confirm) || confirm.disabled || confirm.innerText.trim() !== '販賣' ||
+          !sameSelection(sale.ids, sale.total) || !config.enabled || sale.limit !== limit ||
+          sale.balance !== get('#shop-kafra')?.innerText) return stop('交易確認與選取不符，未確認出售');
+      sale.phase = 'sent';
+      note('已確認販賣，核對入帳中…');
+      confirm.click();
+      return true;
+    }
+    if (sale.phase === 'sent') {
+      if (cells().some(c => sale.ids.has(c.dataset.uid)) || !get('#shop-quality .q-chip')) return true;
+      const points = text => Number(text?.replace(/[,\s]/g, '').replace(/卡普拉點數$/, ''));
+      if (points(get('#shop-kafra')?.innerText) !== points(sale.balance) + sale.total) return true;
+      return finish('已售出 ' + sale.ids.size + ' 件');
+    }
+    if (sale.phase !== 'scan' || picked().length || get('#shop-total')?.innerText.trim()) return stop('已有手動選取或商店狀態異常');
+    if (!allowed.every(q => get('#shop-quality [data-q="' + q + '"]')?.innerText.startsWith(sellNames[q]))) return stop('品質資料不符');
+    // Cross-check quality totals before treating uncoloured cells as ordinary gear.
+    const items = cells().map(c => saleItem(c, allowed)).filter(Boolean);
+    const ordinary = get('#shop-quality [data-q="0"] small');
+    if (allowed.includes(0) && (!ordinary || !/^\d+$/.test(ordinary.textContent) ||
+        items.filter(item => item.quality === 0).length > Number(ordinary.textContent))) return stop('普通裝備數量不符');
+    if (!items.length) return finish('沒有符合的裝備');
+    const ids = new Set(items.map(i => i.id));
+    if (ids.size !== items.length) return stop('裝備編號重複');
+    const selected = new Set();
+    let total = 0;
+    let epicOrLegendaryCount = 0;
+    for (const item of items) {
+      const find = () => cells().find(c => c.dataset.uid === item.id);
+      const cell = find();
+      if (!cell || saleItem(cell, allowed)?.price !== item.price) return stop('物品已變更');
+      // The shop renders the tier only after marking an item. Ignore stale descriptions.
+      const info = get('#shop-info');
+      const observer = new MutationObserver(() => {});
+      observer.observe(info, { childList: true, subtree: true, characterData: true });
+      cell.click();
+      const fresh = observer.takeRecords().length > 0 || info !== get('#shop-info');
+      observer.disconnect();
+      const marked = find();
+      if (!marked?.classList.contains('picked')) return stop('無法確認選取');
+      const detail = get('#shop-info')?.innerText || '';
+      const tiers = [...detail.split('·')[0].matchAll(/T(?:ier)?\s*([1-9]\d*)(?![\d.])/gi)];
+      if (!fresh || tiers.length !== 1 || Number(tiers[0][1]) > limit ||
+          !detail.includes(sellNames[item.quality]) || /已插卡|已鑲嵌|已精煉|已升星/.test(detail)) {
+        marked.click();
+        if (find()?.classList.contains('picked')) return stop('無法取消標記');
+        continue;
+      }
+      selected.add(item.id);
+      total += item.price;
+      if (item.quality >= 3) epicOrLegendaryCount++;
+    }
+    if (!selected.size) return finish('沒有符合 T 級的裝備，已保留其餘物品');
+    const btn = get('#shop-sell-btn');
+    if (!sameSelection(selected, total) || !visible(btn) || btn.disabled || !config.autoSellEnabled || !config.enabled)
+      return stop('選取或總價不符，請手動取消標記');
+    sale = { phase: 'confirm', shop, ids: selected, total, epicOrLegendaryCount, limit, balance: get('#shop-kafra')?.innerText, start: now };
+    note('核對 ' + selected.size + ' 件裝備的商人報價…');
+    btn.click();
+    return true;
+  }
+
   function handleEnterMap() {
     if (!config.autoEnterMap) return;
     // 隊員模式下絕對不主動進入地圖 (原地等待隊長帶隊出發)
@@ -4686,6 +4919,7 @@
 
         // 2. 智慧 NPC 視覺偵測與遊戲原生 A* 點擊尋路
         const captLabel = findNpcLabel('captain');
+        if (IS_HANS_SERVER && walkToHansCaptain(captLabel)) return;
         if (captLabel) {
           clickOnNpc(captLabel);
         }
@@ -6957,6 +7191,7 @@
       }
 
       gameOverResultRecorded = true;
+      sale = { phase: 'ready' };
       isCurrentRunActive = false; // 本局正常結算，解除局內鎖
       stopBattleMovement();
       lastBankOpenedAt = 0; // 重置累積開箱計時器
@@ -8171,6 +8406,7 @@
       lobbyIdleStartAt = 0;
       if (!isCurrentRunActive) {
         isCurrentRunActive = true;
+        sale = { phase: 'ready' };
         runBankStartedAt = performance.now();
         lastBankOpenedAt = 0;
         lastBankOpenedAt = performance.now(); // 局內重設累積開啟計時
@@ -8274,6 +8510,16 @@
       case 'STAGES_WINDOW':
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
+        if (IS_HANS_SERVER && (state === 'LOBBY' ||
+            (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
+          try {
+            if (merchantTick()) return;
+          } catch (error) {
+            console.warn('[RO Controller] merchant', error);
+            skipMerchantSale('商店畫面異常，請檢查交易紀錄');
+            return;
+          }
+        }
         if (checkLobbyIdleTimeout()) return;
         crawlWikiItems();
         if (config.partyEnabled && handlePartyCheck()) {
@@ -11861,6 +12107,22 @@
           ${t('test_btn')}
         </button>
 
+        ${IS_HANS_SERVER ? `
+        <div id="ro-sale" style="padding:9px;background:#182538;border-radius:8px;color:#e2e8f0;font-size:13px">
+          <label><input type="checkbox" id="ro-sale-on" ${config.autoSellEnabled ? 'checked' : ''}> 自動賣裝備（啟動及每局回城）</label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
+            ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}" ${config.autoSellQualities.includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
+          </div>
+          <label>只賣以下等階（含）
+            <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
+              <option value="">請選擇上限</option>
+              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + ' 以下</option>').join('')}
+            </select>
+          </label>
+          <div>超過上限或無法辨識 T 級一律保留。</div>
+          <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
+        </div>` : ''}
+
         <button class="ro-h-btn-history" id="ro-h-history-btn" title="查看技能與道具選擇歷史紀錄">
           ${t('history_btn')}
         </button>
@@ -12244,6 +12506,8 @@
     };
 
     testBtn.onclick = manualTestPick;
+
+    document.getElementById('ro-sale')?.addEventListener('change', applySaleSettings);
 
     const historyBtn = document.getElementById('ro-h-history-btn');
     if (historyBtn) {
