@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.1
+// @version      2.0.18.2
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.1';
+  const SCRIPT_VERSION = '2.0.18.2';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4109,8 +4109,14 @@
       const confirm = dialog.querySelector('#npc-options button.primary');
       const offer = dialog.querySelector('#npc-text')?.innerText.replace(/\s/g, '');
       const expected = sale.ids.size + '件物品，' + sale.total.toLocaleString('en-US') + '卡普拉點數賣給我如何？';
+      let matchingOffer = [expected, expected.replaceAll(',', '')].includes(offer);
+      if (sale.epicOrLegendaryCount > 0) {
+        // HANS appends a warning to the normal quote when the sale includes epic or legendary gear.
+        const warning = '當中有' + sale.epicOrLegendaryCount + '件是史詩或傳說物品。';
+        matchingOffer ||= [expected + warning, expected.replaceAll(',', '') + warning].includes(offer);
+      }
       if (!merchant.test(dialog.querySelector('#npc-name')?.innerText.trim()) ||
-          ![expected, expected.replaceAll(',', '')].includes(offer) || !visible(confirm) || confirm.disabled || confirm.innerText.trim() !== '販賣' ||
+          !matchingOffer || !visible(confirm) || confirm.disabled || confirm.innerText.trim() !== '販賣' ||
           !sameSelection(sale.ids, sale.total) || !config.enabled || sale.limit !== limit ||
           sale.balance !== get('#shop-kafra')?.innerText) return stop('交易確認與選取不符，未確認出售');
       sale.phase = 'sent';
@@ -4136,6 +4142,7 @@
     if (ids.size !== items.length) return stop('裝備編號重複');
     const selected = new Set();
     let total = 0;
+    let epicOrLegendaryCount = 0;
     for (const item of items) {
       const find = () => cells().find(c => c.dataset.uid === item.id);
       const cell = find();
@@ -4159,12 +4166,13 @@
       }
       selected.add(item.id);
       total += item.price;
+      if (item.quality >= 3) epicOrLegendaryCount++;
     }
     if (!selected.size) return finish('沒有符合 T 級的裝備，已保留其餘物品');
     const btn = get('#shop-sell-btn');
     if (!sameSelection(selected, total) || !visible(btn) || btn.disabled || !enabled.checked || !config.enabled)
       return stop('選取或總價不符，請手動取消標記');
-    sale = { phase: 'confirm', ids: selected, total, limit, balance: get('#shop-kafra')?.innerText, start: now };
+    sale = { phase: 'confirm', ids: selected, total, epicOrLegendaryCount, limit, balance: get('#shop-kafra')?.innerText, start: now };
     note('核對 ' + selected.size + ' 件裝備的商人報價…');
     btn.click();
     return true;
