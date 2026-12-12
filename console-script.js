@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18.2
+ * 版本: 2.0.18.3
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.2';
+  const SCRIPT_VERSION = '2.0.18.3';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2455,6 +2455,7 @@
   // ==========================================
   let isPickingCard = false;
   let isWalkingToNpc = false;
+  let hansCaptainStep = null;
   let isSelectingLobby = false;
   let hasBanishedInThisPick = false;
   let pickerRetryTimer = null;
@@ -2634,6 +2635,7 @@
       window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
     }
     isWalkingToNpc = false;
+    hansCaptainStep = null;
   }
 
   function pressMoveKeys(keys, durationMs, callback) {
@@ -2646,6 +2648,42 @@
       }
       if (callback) callback();
     }, durationMs);
+  }
+
+  function walkToHansCaptain(label) {
+    const stage = document.getElementById('stage')?.getBoundingClientRect();
+    const target = label?.getBoundingClientRect();
+    if (!stage?.width || !stage.height || !target?.width || !target.height) return false;
+    updateStatus('🏰 大廳：走向遠征隊長...');
+    if (isWalkingToNpc) return true;
+
+    // The HANS lobby camera follows the character. NPC labels sit above their feet.
+    const x = target.left + target.width / 2;
+    const y = target.bottom + Math.min(145, stage.height * 0.12);
+    const dx = x - (stage.left + stage.width / 2);
+    const dy = y - (stage.top + stage.height / 2);
+    const previous = hansCaptainStep;
+    const stalled = previous && Math.hypot(x - previous.x, y - previous.y) < 8
+      ? previous.stalled + 1 : 0;
+    hansCaptainStep = { x, y, stalled };
+
+    const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
+    const vertical = dy < 0 ? { key: 'w', code: 'KeyW' } : { key: 's', code: 'KeyS' };
+    const keys = [];
+    if (Math.abs(dx) >= 45) keys.push(horizontal);
+    if (Math.abs(dy) >= 55) keys.push(vertical);
+    if (stalled) {
+      // Try one axis at a time if the direct route runs into scenery.
+      const first = Math.abs(dx) > Math.abs(dy) ? vertical : horizontal;
+      const second = first === vertical ? horizontal : vertical;
+      keys.splice(0, keys.length, stalled % 2 ? first : second);
+    } else if (!keys.length) {
+      keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    }
+    const duration = Math.min(320, Math.max(105, Math.round(Math.hypot(dx, dy) / 2)));
+    isWalkingToNpc = true;
+    pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
+    return true;
   }
 
   function isCaptainPrompt(text) {
@@ -4828,6 +4866,7 @@
 
         // 2. 智慧 NPC 視覺偵測與遊戲原生 A* 點擊尋路
         const captLabel = findNpcLabel('captain');
+        if (IS_HANS_SERVER && walkToHansCaptain(captLabel)) return;
         if (captLabel) {
           clickOnNpc(captLabel);
         }
