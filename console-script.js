@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18.3
+ * 版本: 2.0.18
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.3';
+  const SCRIPT_VERSION = '2.0.18';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
