@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18.10
+ * 版本: 2.0.18.11
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.10';
+  const SCRIPT_VERSION = '2.0.18.11';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -9008,6 +9008,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-deity-modal';
+      modal.className = 'ro-ui-dialog';
       // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
       modal.addEventListener('mousedown', (e) => e.stopPropagation());
       modal.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -9042,20 +9043,20 @@
     let rowsHtml = validSkills.map(skill => {
       const idx = curPref.indexOf(skill.name);
       const isSelected = idx !== -1;
-      const rankBadge = isSelected ? `<span style="background: #f59e0b; color: #000; font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 10px;">#${idx + 1}</span>` : '';
+      const rankBadge = isSelected ? `<span style="background: #a6741a; color: #000; font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 10px;">#${idx + 1}</span>` : '';
 
       return `
-        <div class="ro-modal-skill-row" data-skill="${skill.name}" style="align-items: center; border: 1px solid ${isSelected ? 'rgba(245, 158, 11, 0.4)' : 'rgba(255, 255, 255, 0.08)'}; background: ${isSelected ? 'rgba(245, 158, 11, 0.08)' : 'rgba(30, 41, 59, 0.3)'};">
+        <div class="ro-modal-skill-row" data-skill="${skill.name}" style="align-items: center; border: 1px solid ${isSelected ? 'rgba(245, 158, 11, 0.4)' : '#c7d3e3'}; background: ${isSelected ? 'rgba(245, 158, 11, 0.08)' : '#edf3f9'};">
           <div class="ro-modal-skill-info" style="flex: 1;">
             <div class="ro-modal-skill-name" style="display: flex; align-items: center; gap: 8px;">
               <b>${isEn ? (skill.en || skill.name) : skill.name} ${isEn ? 'Deity' : '神祇'}</b>
               ${rankBadge}
-              <small style="color: #94a3b8;">${isEn ? skill.name : skill.en}</small>
+              <small style="color: #455b76;">${isEn ? skill.name : skill.en}</small>
             </div>
-            <div class="ro-modal-skill-desc" style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">${skill.desc}</div>
+            <div class="ro-modal-skill-desc" style="font-size: 11px; color: #344b68; margin-top: 3px;">${skill.desc}</div>
           </div>
           <div class="ro-modal-skill-actions">
-            <button class="ro-modal-btn-act ${isSelected ? 'act-focus' : ''}" data-deity-act="toggle" data-skill="${skill.name}" style="min-width: 90px; border-color: ${isSelected ? '#f59e0b' : ''}; color: ${isSelected ? '#fbbf24' : ''};">
+            <button class="ro-modal-btn-act ${isSelected ? 'act-focus' : ''}" data-deity-act="toggle" data-skill="${skill.name}" >
               ${isSelected ? (isEn ? `✔ Selected (#${idx + 1})` : `✔ 首選第 ${idx + 1} 順位`) : (isEn ? `+ Add Priority` : `+ 加入順位`)}
             </button>
           </div>
@@ -9064,33 +9065,20 @@
     }).join('');
 
     modal.innerHTML = `
-      <style>
-        #ro-helper-deity-modal {
-          position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: 999999999;
-          background: rgba(0, 0, 0, 0.75);
-          backdrop-filter: blur(6px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-        }
-      </style>
-      <div class="ro-modal-box" style="max-width: 620px; width: 92%; max-height: 85vh; display: flex; flex-direction: column; background: #0f172a; border-radius: 14px; border: 1px solid rgba(245, 158, 11, 0.35); box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 20px rgba(245, 158, 11, 0.15); color: #f8fafc;">
-        <div class="ro-modal-header" style="padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
+      <div class="ro-modal-box" role="dialog" aria-modal="true" aria-labelledby="ro-deity-dialog-title">
+        <div class="ro-modal-header">
           <div>
-            <div style="font-size: 16px; font-weight: 700; color: #fbbf24;">👑 ${job.name} - ${isEn ? 'Skill Deity Priority Settings' : '核心技能神祇加冕偏好順位'}</div>
-            <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">${isEn ? 'When reaching Lv 20, the helper automatically picks the highest priority Deity among your active skills.' : '國際版專屬機制：當角色達到 Lv 20 彈出神祇加冕視窗時，自動依據此順位為您持有的核心技能賦予神祇！'}</div>
+            <h3 id="ro-deity-dialog-title">👑 ${job.name} - ${isEn ? 'Skill Deity Priority Settings' : '核心技能神祇加冕偏好順位'}</h3>
+            <div style="font-size: 11px; color: #455b76; margin-top: 3px;">${isEn ? 'When reaching Lv 20, the helper automatically picks the highest priority Deity among your active skills.' : '國際版專屬機制：當角色達到 Lv 20 彈出神祇加冕視窗時，自動依據此順位為您持有的核心技能賦予神祇！'}</div>
           </div>
-          <button id="ro-deity-modal-x" style="background: none; border: none; font-size: 20px; color: #94a3b8; cursor: pointer;">&times;</button>
+          <button class="ro-modal-close-btn" id="ro-deity-modal-x" aria-label="${isEn ? 'Close' : '關閉'}">&times;</button>
         </div>
-        <div class="ro-modal-body" style="padding: 14px 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px;">
+        <div class="ro-modal-body">
           ${rowsHtml}
         </div>
-        <div class="ro-modal-footer" style="padding: 12px 18px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.2);">
-          <div style="font-size: 11px; color: #64748b;">💡 ${isEn ? 'Click to toggle or adjust priority order.' : '點擊按鈕可依序設定優先度順位，首選未持有則遞補下一順位。'}</div>
-          <button id="ro-deity-modal-close-btn" class="ro-h-btn-test" style="background: #f59e0b; border: none; color: #000; font-weight: 700; padding: 7px 16px; border-radius: 6px; cursor: pointer;">
+        <div class="ro-modal-footer">
+          <div style="font-size: 11px; color: #455b76;">💡 ${isEn ? 'Click to toggle or adjust priority order.' : '點擊按鈕可依序設定優先度順位，首選未持有則遞補下一順位。'}</div>
+          <button id="ro-deity-modal-close-btn" class="ro-modal-btn-primary">
             ${isEn ? 'Save & Close' : '💾 儲存並關閉'}
           </button>
         </div>
@@ -9123,6 +9111,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-items-modal';
+      modal.className = 'ro-ui-dialog';
       // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
       modal.addEventListener('mousedown', (e) => e.stopPropagation());
       modal.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -9171,7 +9160,7 @@
 
     let tabsHtml = slots.map(s => {
       const isAct = currentItemSlotFilter === s.id;
-      return `<button class="ro-modal-tab ${isAct ? 'active' : ''}" data-slot="${s.id}">${s.name}</button>`;
+      return `<button class="ro-modal-tab ${isAct ? 'active' : ''}" data-slot="${s.id}" aria-pressed="${isAct}">${s.name}</button>`;
     }).join('');
 
     // 過濾道具
@@ -9192,7 +9181,7 @@
 
     let itemsHtml = '';
     if (filteredItems.length === 0) {
-      itemsHtml = `<div style="text-align: center; padding: 30px; color: #94a3b8; font-size: 13px;">${isEn ? 'No matching items found' : '無相符之關卡道具'}</div>`;
+      itemsHtml = `<div style="text-align: center; padding: 30px; color: #455b76; font-size: 13px;">${isEn ? 'No matching items found' : '無相符之關卡道具'}</div>`;
     } else {
       filteredItems.forEach(it => {
         const isFocus = curFocus.includes(it.id) || curFocus.includes(it.name_zh) || curFocus.includes(it.name_en);
@@ -9200,13 +9189,13 @@
         const isNormal = !isFocus && !isBanish;
 
         const slotBadgeMap = {
-          potion: { text: isEn ? 'Potion' : '藥水', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' },
-          elixir: { text: isEn ? 'Elixir' : '秘藥', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.15)' },
-          blessing: { text: isEn ? 'Blessing' : '祝福', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)' },
-          dish: { text: isEn ? 'Dish' : '料理', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)' },
-          deity: { text: isEn ? 'Deity' : '神祇', color: '#ec4899', bg: 'rgba(236, 72, 153, 0.15)' }
+          potion: { text: isEn ? 'Potion' : '藥水', color: '#24785a', bg: 'rgba(16, 185, 129, 0.15)' },
+          elixir: { text: isEn ? 'Elixir' : '秘藥', color: '#69469b', bg: 'rgba(139, 92, 246, 0.15)' },
+          blessing: { text: isEn ? 'Blessing' : '祝福', color: '#285995', bg: 'rgba(59, 130, 246, 0.15)' },
+          dish: { text: isEn ? 'Dish' : '料理', color: '#a6741a', bg: 'rgba(245, 158, 11, 0.15)' },
+          deity: { text: isEn ? 'Deity' : '神祇', color: '#a7396e', bg: 'rgba(236, 72, 153, 0.15)' }
         };
-        const sBadge = slotBadgeMap[it.slot] || { text: it.slot, color: '#94a3b8', bg: 'rgba(255,255,255,0.1)' };
+        const sBadge = slotBadgeMap[it.slot] || { text: it.slot, color: '#455b76', bg: '#c7d3e3' };
 
         itemsHtml += `
           <div class="ro-modal-skill-row" data-item-id="${it.id}">
@@ -9216,9 +9205,9 @@
                   ${sBadge.text}
                 </span>
                 <b>${isEn ? (it.name_en || it.name_zh) : it.name_zh}</b>
-                <small style="color: #94a3b8;">${isEn ? it.name_zh : it.name_en}</small>
+                <small style="color: #455b76;">${isEn ? it.name_zh : it.name_en}</small>
               </div>
-              <div class="ro-modal-skill-desc" style="color: #cbd5e1; font-size: 12px; margin-top: 3px;">${it.desc}</div>
+              <div class="ro-modal-skill-desc" style="color: #344b68; font-size: 12px; margin-top: 3px;">${it.desc}</div>
             </div>
             <div class="ro-modal-skill-actions">
               <button class="ro-modal-btn-act ${isFocus ? 'act-focus' : ''}" data-item-act="focus">
@@ -9237,318 +9226,42 @@
     }
 
     modal.innerHTML = `
-      <style>
-        #ro-helper-items-modal {
-          position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: 999999999;
-          background: rgba(0, 0, 0, 0.75);
-          backdrop-filter: blur(6px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-          user-select: none;
-        }
-        .ro-modal-box {
-          background: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 14px;
-          width: 620px;
-          max-width: 95vw;
-          max-height: 88vh;
-          display: flex;
-          flex-direction: column;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(168, 85, 247, 0.3);
-          overflow: hidden;
-          color: #f8fafc;
-        }
-        .ro-modal-header {
-          padding: 12px 18px;
-          background: linear-gradient(135deg, #1e1b4b, #0f172a);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-shrink: 0;
-        }
-        .ro-modal-header h3 {
-          margin: 0;
-          font-size: 15px;
-          color: #c084fc;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .ro-modal-close-btn {
-          background: transparent;
-          border: none;
-          color: #94a3b8;
-          font-size: 18px;
-          cursor: pointer;
-          line-height: 1;
-          padding: 2px 6px;
-          border-radius: 4px;
-        }
-        .ro-modal-close-btn:hover {
-          color: white;
-          background: rgba(255,255,255,0.1);
-        }
-        .ro-modal-body {
-          padding: 14px 18px;
-          overflow-y: auto;
-          flex: 1 1 auto;
-          min-height: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .ro-modal-tabs {
-          display: flex;
-          gap: 6px;
-          overflow-x: auto;
-          overflow-y: hidden;
-          padding-bottom: 2px;
-          flex-shrink: 0;
-          min-height: 32px;
-          scrollbar-width: thin;
-        }
-        .ro-modal-tab {
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          color: #94a3b8;
-          padding: 5px 10px;
-          font-size: 12px;
-          border-radius: 6px;
-          cursor: pointer;
-          white-space: nowrap;
-          transition: all 0.2s;
-          flex-shrink: 0;
-          line-height: 1.3;
-        }
-        .ro-modal-tab.active {
-          background: rgba(168, 85, 247, 0.25);
-          border-color: #a855f7;
-          color: #e9d5ff;
-          font-weight: 600;
-        }
-        .ro-modal-search {
-          display: flex;
-          gap: 8px;
-          flex-shrink: 0;
-        }
-        .ro-modal-search-input {
-          flex: 1;
-          background: rgba(0, 0, 0, 0.4);
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 6px;
-          padding: 7px 12px;
-          color: #f8fafc;
-          font-size: 12px;
-          outline: none;
-        }
-        .ro-modal-search-input:focus {
-          border-color: #a855f7;
-        }
-        .ro-modal-presets {
-          display: flex;
-          gap: 6px;
-          align-items: center;
-          flex-wrap: wrap;
-          flex-shrink: 0;
-        }
-        .ro-modal-btn-preset {
-          background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: #cbd5e1;
-          font-size: 11px;
-          padding: 4px 8px;
-          border-radius: 6px;
-          cursor: pointer;
-          transition: all 0.15s;
-          white-space: nowrap;
-          line-height: 1.3;
-        }
-        .ro-modal-btn-preset:hover {
-          filter: brightness(1.2);
-          transform: translateY(-1px);
-        }
-        .ro-modal-toolbar {
-          display: flex;
-          gap: 12px;
-          background: rgba(30, 41, 59, 0.7);
-          padding: 8px 12px;
-          border-radius: 8px;
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          align-items: center;
-          justify-content: space-between;
-          flex-shrink: 0;
-        }
-        .ro-modal-skill-row {
-          background: rgba(30, 41, 59, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 8px;
-          padding: 8px 12px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-        }
-        .ro-modal-skill-info {
-          flex: 1;
-        }
-        .ro-modal-skill-name {
-          font-size: 13px;
-          display: flex;
-          align-items: baseline;
-          gap: 6px;
-        }
-        .ro-modal-skill-name b {
-          color: #f1f5f9;
-        }
-        .ro-modal-skill-name small {
-          color: #64748b;
-          font-size: 11px;
-        }
-        .ro-modal-skill-desc {
-          font-size: 11px;
-          color: #94a3b8;
-          margin-top: 2px;
-        }
-        .ro-modal-skill-actions {
-          display: flex;
-          gap: 4px;
-          background: rgba(0, 0, 0, 0.3);
-          padding: 3px;
-          border-radius: 6px;
-        }
-        .ro-modal-btn-act {
-          background: transparent;
-          border: 1px solid transparent;
-          color: #94a3b8;
-          padding: 4px 8px;
-          font-size: 11px;
-          border-radius: 4px;
-          cursor: pointer;
-          font-weight: 500;
-          transition: all 0.15s ease;
-        }
-        .ro-modal-btn-act:hover {
-          color: #f8fafc;
-        }
-        .ro-modal-btn-act.act-focus {
-          background: rgba(16, 185, 129, 0.25);
-          border-color: #10b981;
-          color: #34d399;
-          font-weight: 700;
-        }
-        .ro-modal-btn-act.act-normal {
-          background: rgba(100, 116, 139, 0.3);
-          border-color: #64748b;
-          color: #cbd5e1;
-          font-weight: 600;
-        }
-        .ro-modal-btn-act.act-banish {
-          background: rgba(239, 68, 68, 0.25);
-          border-color: #ef4444;
-          color: #f87171;
-          font-weight: 700;
-        }
-        .ro-modal-footer {
-          padding: 12px 18px;
-          background: #1e1b4b;
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .ro-modal-btn-primary {
-          background: #a855f7;
-          color: white;
-          border: none;
-          padding: 6px 16px;
-          border-radius: 6px;
-          font-weight: 600;
-          font-size: 12px;
-          cursor: pointer;
-        }
-        .ro-modal-btn-primary:hover {
-          background: #9333ea;
-        }
-        .ro-h-switch {
-          position: relative;
-          display: inline-block;
-          width: 36px;
-          height: 20px;
-        }
-        .ro-h-switch input {
-          opacity: 0;
-          width: 0;
-          height: 0;
-        }
-        .ro-h-slider {
-          position: absolute;
-          cursor: pointer;
-          top: 0; left: 0; right: 0; bottom: 0;
-          background-color: #334155;
-          transition: .3s;
-          border-radius: 20px;
-        }
-        .ro-h-slider:before {
-          position: absolute;
-          content: "";
-          height: 14px;
-          width: 14px;
-          left: 3px;
-          bottom: 3px;
-          background-color: white;
-          transition: .3s;
-          border-radius: 50%;
-        }
-        .ro-h-switch input:checked + .ro-h-slider {
-          background-color: #a855f7;
-        }
-        .ro-h-switch input:checked + .ro-h-slider:before {
-          transform: translateX(16px);
-        }
-      </style>
-
-      <div class="ro-modal-box">
+      <div class="ro-modal-box" role="dialog" aria-modal="true" aria-labelledby="ro-items-dialog-title">
         <div class="ro-modal-header">
-          <h3>🎒 ${isEn ? 'In-Run Items & Deity Blessings Config' : '關卡道具與神祇百科配置'}</h3>
-          <button class="ro-modal-close-btn" id="ro-items-modal-close-btn">✕</button>
+          <h3 id="ro-items-dialog-title">🎒 ${isEn ? 'In-Run Items & Deity Blessings Config' : '關卡道具與神祇百科配置'}</h3>
+          <button class="ro-modal-close-btn" id="ro-items-modal-close-btn" aria-label="${isEn ? 'Close' : '關閉'}">✕</button>
         </div>
         <div class="ro-modal-body">
           <div class="ro-modal-tabs" id="ro-items-tabs">
             ${tabsHtml}
           </div>
           <div class="ro-modal-search">
-            <input type="text" class="ro-modal-search-input" id="ro-items-search-input" placeholder="${isEn ? 'Search item name, effect...' : '搜尋道具名稱、詞綴、效果關鍵字...'}" value="${currentItemSearchQuery}">
+            <input type="text" class="ro-modal-search-input" id="ro-items-search-input" aria-label="${isEn ? 'Search items' : '搜尋道具'}" placeholder="${isEn ? 'Search item name, effect...' : '搜尋道具名稱、詞綴、效果關鍵字...'}" value="${currentItemSearchQuery}">
           </div>
           <div class="ro-modal-presets">
-            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #f59e0b; color: #fde047; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堡壘之神)'}">${t('items_farm_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #67e8f9; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 記憶之神'}">${t('items_cd_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #f43f5e; color: #fda4af; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰爭之神'}">${t('items_dmg_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堡壘之神'}">${t('items_tank_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-rec" style="background: rgba(168, 85, 247, 0.2); border: 1px solid #a855f7; color: #e9d5ff; font-weight: 600;" title="${isEn ? 'Balanced core items' : '均衡全面核心配置 (冷卻/傷害/爆擊)'}">${t('items_recommended')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-reset" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #cbd5e1;" title="${isEn ? 'Clear all focus and banish settings' : '清空所有道具專注與放逐，全數正常抽卡'}">${t('items_reset_all')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #a6741a; color: #79580b; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堡壘之神)'}">${t('items_farm_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #205967; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 記憶之神'}">${t('items_cd_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #a02b42; color: #942a3f; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰爭之神'}">${t('items_dmg_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #24785a; color: #24684f; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堡壘之神'}">${t('items_tank_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-rec" style="background: rgba(168, 85, 247, 0.2); border: 1px solid #a855f7; color: #69469b; font-weight: 600;" title="${isEn ? 'Balanced core items' : '均衡全面核心配置 (冷卻/傷害/爆擊)'}">${t('items_recommended')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-reset" style="background: #c7d3e3; border: 1px solid #c7d3e3; color: #344b68;" title="${isEn ? 'Clear all focus and banish settings' : '清空所有道具專注與放逐，全數正常抽卡'}">${t('items_reset_all')}</button>
           </div>
           <!-- 🚫 神祇保護開關 (已有神祇時不再更換) -->
           <div class="ro-modal-toolbar">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-size: 12px; font-weight: 600; color: #f43f5e;" title="${t('items_never_replace_deity_tip')}">${t('items_never_replace_deity')}</span>
+              <span style="font-size: 12px; font-weight: 600; color: #a02b42;" title="${t('items_never_replace_deity_tip')}">${t('items_never_replace_deity')}</span>
             </div>
-            <label class="ro-h-switch" style="transform: scale(0.85); transform-origin: right center;">
-              <input type="checkbox" id="ro-items-never-replace-deity" ${config.neverReplaceDeity ? 'checked' : ''}>
+            <label class="ro-h-switch">
+              <input type="checkbox" id="ro-items-never-replace-deity" aria-label="${t('items_never_replace_deity')}" ${config.neverReplaceDeity ? 'checked' : ''}>
               <span class="ro-h-slider"></span>
             </label>
           </div>
-          <div style="display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 120px; max-height: 48vh; overflow-y: auto; padding-right: 4px;" id="ro-items-list-container">
+          <div id="ro-items-list-container">
             ${itemsHtml}
           </div>
         </div>
         <div class="ro-modal-footer">
-          <div style="font-size: 12px; color: #cbd5e1;">
+          <div style="font-size: 12px; color: #344b68;">
             🎯 ${isEn ? 'Focus' : '專注'}: <b>${curFocus.length}</b> ${isEn ? '' : '個'} ｜ 🚫 ${isEn ? 'Banish' : '放逐'}: <b>${curBanish.length}</b> ${isEn ? '' : '個'}
           </div>
           <button class="ro-modal-btn-primary" id="ro-items-modal-save-btn">${isEn ? '✔ Save & Close' : '✔ 儲存並關閉'}</button>
@@ -9742,6 +9455,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-skills-modal';
+      modal.className = 'ro-ui-dialog';
       // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
       modal.addEventListener('mousedown', (e) => e.stopPropagation());
       modal.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -9837,14 +9551,14 @@
     if (isAdvJob && baseJob) {
       // 二轉職業：提供快捷 Tab 切換一轉與二轉技能
       tabsHeaderHtml = `
-        <div class="ro-modal-tabs" style="display: flex; gap: 8px; margin: 6px 0 10px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px;">
-          <button type="button" class="ro-modal-tab-btn active" data-tab="adv" style="padding: 6px 14px; font-size: 12px; font-weight: 700; border-radius: 6px; cursor: pointer; border: 1px solid #38bdf8; background: rgba(56, 189, 248, 0.2); color: #38bdf8;">
+        <div class="ro-modal-tabs">
+          <button type="button" class="ro-modal-tab-btn active" data-tab="adv" aria-pressed="true">
             ${job.icon} ${isEn ? (job.name || '2nd Class') : '二轉：' + job.name.split(' (')[0]} (${advSkills.length})
           </button>
-          <button type="button" class="ro-modal-tab-btn" data-tab="base" style="padding: 6px 14px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">
+          <button type="button" class="ro-modal-tab-btn" data-tab="base" aria-pressed="false">
             ${baseJob.icon} ${isEn ? (baseJob.name || '1st Class') : '一轉：' + baseJob.name.split(' (')[0]} (${baseSkills.length})
           </button>
-          <button type="button" class="ro-modal-tab-btn" data-tab="all" style="padding: 6px 14px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255,255,255,0.15); background: rgba(30, 41, 59, 0.6); color: #94a3b8;">
+          <button type="button" class="ro-modal-tab-btn" data-tab="all" aria-pressed="false">
             📑 ${isEn ? 'All Skills' : '全部技能'} (${allSkills.length})
           </button>
         </div>
@@ -9852,17 +9566,17 @@
 
       skillsHtml = `
         <div class="ro-tab-pane ro-tab-adv" style="display: flex; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #38bdf8; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
           ${advSkills.map(renderSkillRow).join('')}
         </div>
         <div class="ro-tab-pane ro-tab-base" style="display: none; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #a78bfa; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
           ${baseSkills.map(renderSkillRow).join('')}
         </div>
         <div class="ro-tab-pane ro-tab-all" style="display: none; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #38bdf8; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
           ${advSkills.map(renderSkillRow).join('')}
-          <div style="font-size: 11px; font-weight: 600; color: #a78bfa; padding: 6px 4px 2px; border-top: 1px dashed rgba(255,255,255,0.1); margin-top: 6px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 6px 4px 2px; border-top: 1px dashed #c7d3e3; margin-top: 6px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
           ${baseSkills.map(renderSkillRow).join('')}
         </div>
       `;
@@ -9875,12 +9589,12 @@
       `;
     }
 
-    const headerTitle = isEn ? `<h3>${job.icon} ${job.name} Skill Strategy</h3>` : `<h3>${job.icon} ${job.name} 技能策略配置</h3>`;
+    const headerTitle = isEn ? `<h3 id="ro-skills-dialog-title">${job.icon} ${job.name} Skill Strategy</h3>` : `<h3 id="ro-skills-dialog-title">${job.icon} ${job.name} 技能策略配置</h3>`;
     const hintHtml = isEn ?
       `💡 <b>Game Mechanics</b>: Only class skills will appear for upgrades in this run. Select strategy for each skill:<br>
-      <span style="color: #34d399;">【⭐ Preferred】</span> High priority core skills (Focus x3 rate) ｜ <span style="color: #f87171;">【🚫 Avoid】</span> Excluded skills (Auto-banish when slots full / Reroll deck) ｜ <span style="color: #cbd5e1;">【⚪ Normal】</span> Standard skills` :
+      <span style="color: #24684f;">【⭐ Preferred】</span> High priority core skills (Focus x3 rate) ｜ <span style="color: #942a3f;">【🚫 Avoid】</span> Excluded skills (Auto-banish when slots full / Reroll deck) ｜ <span style="color: #344b68;">【⚪ Normal】</span> Standard skills` :
       `💡 <b>遊戲機制</b>：本局升級只會出現當前職業技能。請點選各技能策略：<br>
-      <span style="color: #34d399;">【⭐ 優先】</span> 核心優先技能 (抽到先 Focus x3，滿槽全力選) ｜ <span style="color: #f87171;">【🚫 不選】</span> 絕對不選 (三張皆不選全刷 / 滿槽放逐濾牌) ｜ <span style="color: #cbd5e1;">【⚪ 正常】</span> 未滿槽先選以開槽`;
+      <span style="color: #24684f;">【⭐ 優先】</span> 核心優先技能 (抽到先 Focus x3，滿槽全力選) ｜ <span style="color: #942a3f;">【🚫 不選】</span> 絕對不選 (三張皆不選全刷 / 滿槽放逐濾牌) ｜ <span style="color: #344b68;">【⚪ 正常】</span> 未滿槽先選以開槽`;
 
     const secSkillTitle = isEn ? '⚔️ Class Skill Strategy (Preferred / Avoid)' : '⚔️ 職業專屬技能策略 (優先 / 不選)';
     const secAffixTitle = isEn ? '✨ Upgrade Affix Preferences (Order by Priority)' : '✨ 升級詞綴偏好優先順序 (Affix Preferences)';
@@ -9889,240 +9603,26 @@
     const saveBtnText = isEn ? '💾 Save & Close' : '💾 儲存並關閉';
 
     modal.innerHTML = `
-      <style>
-        #ro-helper-skills-modal {
-          position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: 999999999;
-          background: rgba(0, 0, 0, 0.75);
-          backdrop-filter: blur(6px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-          user-select: none;
-        }
-        .ro-modal-box {
-          background: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 14px;
-          width: 520px;
-          max-width: 95vw;
-          max-height: 85vh;
-          display: flex;
-          flex-direction: column;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(14, 165, 233, 0.3);
-          overflow: hidden;
-          color: #f8fafc;
-        }
-        .ro-modal-header {
-          padding: 12px 18px;
-          background: linear-gradient(135deg, #1e293b, #0f172a);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .ro-modal-header h3 {
-          margin: 0;
-          font-size: 15px;
-          color: #38bdf8;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .ro-modal-close-btn {
-          background: transparent;
-          border: none;
-          color: #94a3b8;
-          font-size: 18px;
-          cursor: pointer;
-          line-height: 1;
-          padding: 2px 6px;
-          border-radius: 4px;
-        }
-        .ro-modal-close-btn:hover {
-          color: white;
-          background: rgba(255,255,255,0.1);
-        }
-        .ro-modal-sub {
-          padding: 8px 18px;
-          background: rgba(0, 0, 0, 0.35);
-          font-size: 11px;
-          color: #94a3b8;
-          line-height: 1.5;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-        }
-        .ro-modal-body {
-          padding: 12px 18px;
-          overflow-y: auto;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .ro-modal-skill-row {
-          background: rgba(30, 41, 59, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 8px;
-          padding: 8px 12px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-        }
-        .ro-modal-skill-info {
-          flex: 1;
-        }
-        .ro-modal-skill-name {
-          font-size: 13px;
-          display: flex;
-          align-items: baseline;
-          gap: 6px;
-        }
-        .ro-modal-skill-name b {
-          color: #f1f5f9;
-        }
-        .ro-modal-skill-name small {
-          color: #64748b;
-          font-size: 11px;
-        }
-        .ro-modal-skill-desc {
-          font-size: 11px;
-          color: #94a3b8;
-          margin-top: 2px;
-        }
-        .ro-modal-skill-actions {
-          display: flex;
-          gap: 4px;
-          background: rgba(0, 0, 0, 0.3);
-          padding: 3px;
-          border-radius: 6px;
-        }
-        .ro-modal-btn-act {
-          background: transparent;
-          border: 1px solid transparent;
-          color: #94a3b8;
-          padding: 4px 8px;
-          font-size: 11px;
-          border-radius: 4px;
-          cursor: pointer;
-          font-weight: 500;
-          transition: all 0.15s ease;
-        }
-        .ro-modal-btn-act:hover {
-          color: #f8fafc;
-        }
-        .ro-modal-btn-act.act-focus {
-          background: rgba(16, 185, 129, 0.25);
-          border-color: #10b981;
-          color: #34d399;
-          font-weight: 700;
-        }
-        .ro-modal-btn-act.act-normal {
-          background: rgba(100, 116, 139, 0.3);
-          border-color: #64748b;
-          color: #cbd5e1;
-          font-weight: 600;
-        }
-        .ro-modal-btn-act.act-banish {
-          background: rgba(239, 68, 68, 0.25);
-          border-color: #ef4444;
-          color: #f87171;
-          font-weight: 700;
-        }
-        .ro-modal-affixes-wrap {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          margin-top: 6px;
-        }
-        .ro-modal-affix-chip {
-          background: rgba(30, 41, 59, 0.7);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: #94a3b8;
-          padding: 5px 10px;
-          font-size: 11px;
-          border-radius: 6px;
-          cursor: pointer;
-          font-weight: 600;
-          transition: all 0.15s ease;
-          display: flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .ro-modal-affix-chip:hover {
-          border-color: rgba(56, 189, 248, 0.5);
-          color: #f1f5f9;
-        }
-        .ro-modal-affix-chip.active {
-          background: rgba(14, 165, 233, 0.25);
-          border-color: #38bdf8;
-          color: #38bdf8;
-          box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
-        }
-        .ro-modal-footer {
-          padding: 12px 18px;
-          background: rgba(15, 23, 42, 0.9);
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .ro-modal-footer-summary {
-          font-size: 11px;
-          color: #94a3b8;
-        }
-        .ro-modal-footer-summary b {
-          color: #38bdf8;
-        }
-        .ro-modal-btn-primary {
-          background: #0284c7;
-          border: none;
-          color: white;
-          padding: 6px 16px;
-          border-radius: 6px;
-          cursor: pointer;
-          font-size: 12px;
-          font-weight: 600;
-        }
-        .ro-modal-btn-primary:hover {
-          background: #0369a1;
-        }
-        .ro-modal-btn-reset {
-          background: transparent;
-          border: 1px solid #64748b;
-          color: #94a3b8;
-          padding: 6px 12px;
-          border-radius: 6px;
-          cursor: pointer;
-          font-size: 12px;
-        }
-        .ro-modal-btn-reset:hover {
-          color: white;
-          border-color: white;
-        }
-      </style>
-
-      <div class="ro-modal-box">
+      <div class="ro-modal-box" role="dialog" aria-modal="true" aria-labelledby="ro-skills-dialog-title">
         <div class="ro-modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
           <div style="display: flex; align-items: center; gap: 10px; flex: 1;">
             ${headerTitle}
-            <button type="button" id="ro-modal-job-switch-btn" style="background: rgba(14, 165, 233, 0.2); border: 1px solid #38bdf8; border-radius: 6px; padding: 4px 10px; color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <button type="button" id="ro-modal-job-switch-btn" style="background: rgba(14, 165, 233, 0.2); border: 1px solid #23677a; border-radius: 6px; padding: 4px 10px; color: #23677a; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;">
               <span>🎭 ${isEn ? 'Switch Class' : '切換職業'} ▾</span>
             </button>
           </div>
-          <button class="ro-modal-close-btn" id="ro-modal-x-btn">✕</button>
+          <button class="ro-modal-close-btn" id="ro-modal-x-btn" aria-label="${isEn ? 'Close' : '關閉'}">✕</button>
         </div>
         <div class="ro-modal-sub">
           ${hintHtml}
         </div>
         <div class="ro-modal-body">
           <!-- 全域選卡與特權行為開關 (級別優先 / 優先填滿技能) -->
-          <div class="ro-modal-toolbar" style="display: flex; gap: 12px; margin-bottom: 12px; background: rgba(30, 41, 59, 0.7); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); align-items: center; justify-content: space-between;">
+          <div class="ro-modal-toolbar">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="font-size: 12px; font-weight: 600; color: #fde047;" title="${t('modal_rarity_first_tip')}">${t('modal_rarity_first')}</span>
-              <label class="ro-h-switch" style="transform: scale(0.85); transform-origin: left center;">
-                <input type="checkbox" id="ro-modal-rarity-first" ${config.prioritizeRarity ? 'checked' : ''}>
+              <span style="font-size: 12px; font-weight: 600; color: #79580b;" title="${t('modal_rarity_first_tip')}">${t('modal_rarity_first')}</span>
+              <label class="ro-h-switch">
+                <input type="checkbox" id="ro-modal-rarity-first" aria-label="${t('modal_rarity_first')}" ${config.prioritizeRarity ? 'checked' : ''}>
                 <span class="ro-h-slider"></span>
               </label>
             </div>
@@ -10130,24 +9630,24 @@
           </div>
 
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <div style="font-size: 12px; font-weight: 700; color: #38bdf8; margin-bottom: 2px;">
+            <div style="font-size: 12px; font-weight: 700; color: #23677a; margin-bottom: 2px;">
               ${secSkillTitle}
             </div>
           </div>
           <!-- 職業切換方塊清單 (點擊切換職業按鈕展開) -->
-          <div id="ro-modal-job-drawer" style="display: none; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 10px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
-            <div style="font-size: 10.5px; font-weight: 700; color: #94a3b8; margin-bottom: 6px;">🌱 ${isEn ? '1st Classes (Basic)' : '一轉基礎職業'}</div>
+          <div id="ro-modal-job-drawer" style="display: none; background: #edf3f9; border: 1px solid #dcecf1; border-radius: 8px; padding: 10px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.5);">
+            <div style="font-size: 10.5px; font-weight: 700; color: #455b76; margin-bottom: 6px;">🌱 ${isEn ? '1st Classes (Basic)' : '一轉基礎職業'}</div>
             <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;">
               ${[
                 ['swordsman', '⚔️ 劍士'], ['mage', '🔮 魔法師'], ['archer', '🏹 弓箭手'], ['acolyte', '✝️ 服事'],
                 ['thief', '🗡️ 盜賊'], ['merchant', '💰 商人'], ['taekwon', '🥋 跆拳'], ['ninja', '🥷 忍者'], ['gunslinger', '🔫 神槍手']
               ].map(([k, name]) => {
                 const isSel = config.selectedJob === k;
-                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#38bdf8' : 'rgba(255,255,255,0.12)'}; background: ${isSel ? 'rgba(56, 189, 248, 0.25)' : 'rgba(30, 41, 59, 0.6)'}; color: ${isSel ? '#38bdf8' : '#cbd5e1'}; text-align: center; white-space: nowrap;">${name}</button>`;
+                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#23677a' : '#c7d3e3'}; background: ${isSel ? '#dcecf1' : '#edf3f9'}; color: ${isSel ? '#23677a' : '#344b68'}; text-align: center; white-space: nowrap;">${name}</button>`;
               }).join('')}
             </div>
 
-            <div style="font-size: 10.5px; font-weight: 700; color: #a78bfa; margin-bottom: 6px;">⚡ ${isEn ? '2nd Classes (Advanced)' : '二轉進階職業'}</div>
+            <div style="font-size: 10.5px; font-weight: 700; color: #69469b; margin-bottom: 6px;">⚡ ${isEn ? '2nd Classes (Advanced)' : '二轉進階職業'}</div>
             <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
               ${[
                 ['knight', '🐎 騎士'], ['crusader', '🛡️ 十字軍'], ['wizard', '🧙‍♂️ 巫師'], ['sage', '📖 賢者'],
@@ -10156,16 +9656,16 @@
                 ['star_gladiator', '☀️ 拳聖'], ['soul_linker', '👻 悟靈士']
               ].map(([k, name]) => {
                 const isSel = config.selectedJob === k;
-                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#a78bfa' : 'rgba(255,255,255,0.12)'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : 'rgba(30, 41, 59, 0.6)'}; color: ${isSel ? '#c084fc' : '#cbd5e1'}; text-align: center; white-space: nowrap;">${name}</button>`;
+                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#69469b' : '#c7d3e3'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : '#edf3f9'}; color: ${isSel ? '#704098' : '#344b68'}; text-align: center; white-space: nowrap;">${name}</button>`;
               }).join('')}
             </div>
           </div>
           ${tabsHeaderHtml}
           ${skillsHtml}
 
-          <div style="font-size: 12px; font-weight: 700; color: #38bdf8; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; display: flex; justify-content: space-between; align-items: baseline;">
+          <div style="font-size: 12px; font-weight: 700; color: #23677a; margin-top: 10px; border-top: 1px solid #c7d3e3; padding-top: 10px; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 5px;">
             <span>${secAffixTitle}</span>
-            <small style="color: #94a3b8; font-size: 11px; font-weight: 400;">${affixSubHint}</small>
+            <small style="color: #455b76; font-size: 11px; font-weight: 400;">${affixSubHint}</small>
           </div>
           <div class="ro-modal-affixes-wrap">
             ${affixesHtml}
@@ -10198,16 +9698,9 @@
       tabBtn.onclick = () => {
         const tabType = tabBtn.dataset.tab;
         modal.querySelectorAll('.ro-modal-tab-btn').forEach(b => {
-          b.classList.remove('active');
-          b.style.borderColor = 'rgba(255,255,255,0.15)';
-          b.style.background = 'rgba(30, 41, 59, 0.6)';
-          b.style.color = '#94a3b8';
+          b.classList.toggle('active', b === tabBtn);
+          b.setAttribute('aria-pressed', String(b === tabBtn));
         });
-        tabBtn.classList.add('active');
-        tabBtn.style.borderColor = '#38bdf8';
-        tabBtn.style.background = 'rgba(56, 189, 248, 0.2)';
-        tabBtn.style.color = '#38bdf8';
-
         modal.querySelectorAll('.ro-tab-pane').forEach(pane => {
           pane.style.display = 'none';
         });
@@ -10394,6 +9887,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-difficulty-modal';
+      modal.className = 'ro-ui-dialog';
       // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
       modal.addEventListener('mousedown', (e) => e.stopPropagation());
       modal.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -10443,211 +9937,12 @@
     const tierVal = Math.round(diff.tier) || 1;
 
     modal.innerHTML = `
-      <style>
-        #ro-helper-difficulty-modal {
-          position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: 999999999;
-          background: rgba(0, 0, 0, 0.75);
-          backdrop-filter: blur(6px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-          user-select: none;
-        }
-        .ro-diff-box {
-          background: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 14px;
-          width: 520px;
-          max-width: 95vw;
-          max-height: 88vh;
-          display: flex;
-          flex-direction: column;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(14, 165, 233, 0.3);
-          overflow: hidden;
-          color: #f8fafc;
-        }
-        .ro-diff-header {
-          padding: 12px 18px;
-          background: linear-gradient(135deg, #1e293b, #0f172a);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-        .ro-diff-title {
-          font-weight: 700;
-          font-size: 15px;
-          color: #38bdf8;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .ro-diff-close-x {
-          background: transparent;
-          border: none;
-          color: #94a3b8;
-          font-size: 20px;
-          cursor: pointer;
-          line-height: 1;
-          padding: 4px;
-        }
-        .ro-diff-close-x:hover {
-          color: #f8fafc;
-        }
-        .ro-diff-body {
-          padding: 16px 20px;
-          overflow-y: auto;
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-        }
-        .ro-diff-section-title {
-          font-size: 13px;
-          font-weight: 700;
-          color: #e2e8f0;
-          margin-bottom: 8px;
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-        }
-        .ro-diff-cards-grid {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 10px;
-        }
-        .ro-diff-card {
-          background: rgba(30, 41, 59, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 8px;
-          padding: 10px 12px;
-          cursor: pointer;
-          transition: all 0.2s ease;
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-        .ro-diff-card:hover {
-          background: rgba(30, 41, 59, 0.9);
-          border-color: rgba(56, 189, 248, 0.4);
-        }
-        .ro-diff-card.active {
-          background: rgba(14, 165, 233, 0.15);
-          border-color: #38bdf8;
-          box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
-        }
-        .ro-diff-card-title {
-          font-weight: 700;
-          font-size: 13px;
-          color: #f8fafc;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .ro-diff-card.active .ro-diff-card-title {
-          color: #38bdf8;
-        }
-        .ro-diff-card-desc {
-          font-size: 11px;
-          color: #94a3b8;
-          line-height: 1.35;
-        }
-        .ro-diff-select-input {
-          width: 100%;
-          background: #1e293b;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          color: #f8fafc;
-          border-radius: 6px;
-          padding: 7px 10px;
-          font-size: 12px;
-          outline: none;
-          box-sizing: border-box;
-        }
-        .ro-diff-select-input:focus {
-          border-color: #38bdf8;
-        }
-        .ro-diff-slider-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 6px 0;
-          font-size: 12px;
-          gap: 12px;
-        }
-        .ro-diff-slider-label {
-          width: 140px;
-          color: #cbd5e1;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-shrink: 0;
-        }
-        .ro-diff-slider-input {
-          flex: 1;
-          height: 6px;
-          accent-color: #38bdf8;
-          cursor: pointer;
-        }
-        .ro-diff-slider-val {
-          width: 50px;
-          text-align: right;
-          font-weight: 700;
-          color: #38bdf8;
-          font-size: 12px;
-        }
-        .ro-diff-presets {
-          display: flex;
-          gap: 8px;
-          margin-top: 6px;
-        }
-        .ro-diff-preset-btn {
-          flex: 1;
-          background: rgba(51, 65, 85, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          color: #cbd5e1;
-          border-radius: 6px;
-          padding: 6px;
-          font-size: 11px;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-        .ro-diff-preset-btn:hover {
-          background: rgba(56, 189, 248, 0.2);
-          border-color: #38bdf8;
-          color: #fff;
-        }
-        .ro-diff-footer {
-          padding: 12px 20px;
-          background: #1e293b;
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: flex-end;
-          gap: 10px;
-        }
-        .ro-diff-btn-save {
-          background: #0284c7;
-          border: none;
-          color: white;
-          border-radius: 6px;
-          padding: 8px 18px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.2s;
-        }
-        .ro-diff-btn-save:hover {
-          background: #0369a1;
-        }
-      </style>
-
-      <div class="ro-diff-box">
+      <div class="ro-diff-box" role="dialog" aria-modal="true" aria-labelledby="ro-difficulty-dialog-title">
         <div class="ro-diff-header">
-          <div class="ro-diff-title">
+          <h3 class="ro-diff-title" id="ro-difficulty-dialog-title">
             <span>🗺️ ${isEn ? 'Stage & Difficulty Configuration' : '出發關卡、周目與難度配置'}</span>
-          </div>
-          <button class="ro-diff-close-x" id="ro-diff-close-x">✕</button>
+          </h3>
+          <button class="ro-diff-close-x" id="ro-diff-close-x" aria-label="${isEn ? 'Close' : '關閉'}">✕</button>
         </div>
 
         <div class="ro-diff-body">
@@ -10655,24 +9950,23 @@
           <div>
             <div class="ro-diff-section-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <span>🗺️ ${isEn ? 'Target Stage Selection' : '目標挑戰關卡 (Target Stage)'}</span>
-              <small style="color: #64748b; font-size: 11px;">${isEn ? 'Scroll / Click to select' : '可水平滑動 ｜ 點擊切換關卡'}</small>
+              <small style="color: #455b76; font-size: 11px;">${isEn ? 'Scroll / Click to select' : '可水平滑動 ｜ 點擊切換關卡'}</small>
             </div>
             <div class="ro-diff-stage-cards-container" id="ro-modal-stage-cards" style="display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 10px; scrollbar-width: thin; scroll-behavior: smooth;">
               ${STAGES_CONFIG.filter(s => !IS_HANS_SERVER || !config.targetChapter || s.id === 'auto' || s.chapter === config.targetChapter).map(s => {
                 const isSelected = config.targetStage === s.id;
                 const isAuto = s.id === 'auto';
                 const isFest = s.id === 'louyang';
-                const borderCol = isSelected ? '#38bdf8' : 'rgba(255, 255, 255, 0.12)';
-                const bgCol = isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.6)';
-                const shadow = isSelected ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none';
-                const titleCol = isSelected ? '#38bdf8' : (isAuto ? '#34d399' : (isFest ? '#fbbf24' : '#f8fafc'));
+                const borderCol = isSelected ? '#23677a' : '#c7d3e3';
+                const bgCol = isSelected ? '#dcecf1' : '#edf3f9';
+                const titleCol = isSelected ? '#23677a' : (isAuto ? '#24684f' : (isFest ? '#896108' : '#182945'));
                 const stageName = isEn ? (s.en || s.name) : s.name;
                 return `
-                  <button type="button" class="ro-stage-card-btn ${isSelected ? 'active' : ''}" data-stage-id="${s.id}" style="flex: 0 0 148px; background: ${bgCol}; border: 1px solid ${borderCol}; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; box-shadow: ${shadow}; transition: all 0.15s ease; outline: none; user-select: none;">
+                  <button type="button" class="ro-stage-card-btn ${isSelected ? 'active' : ''}" data-stage-id="${s.id}" style="flex: 0 0 148px; background: ${bgCol}; border: 1px solid ${borderCol}; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; transition: all 0.15s ease; user-select: none;">
                     <div style="font-size: 11.5px; font-weight: 700; color: ${titleCol}; line-height: 1.3; word-break: break-word;">
                       ${stageName}
                     </div>
-                    <div style="font-size: 10px; color: ${isSelected ? '#93c5fd' : '#94a3b8'}; display: flex; align-items: center; justify-content: space-between; margin-top: auto;">
+                    <div style="font-size: 10px; color: ${isSelected ? '#3e617d' : '#455b76'}; display: flex; align-items: center; justify-content: space-between; margin-top: auto;">
                       <span>${isAuto ? '🚀 自動挑戰' : (isFest ? '🏮 活動副本' : '⚔️ 主線地圖')}</span>
                       <span>${isSelected ? '✔ 已選中' : ''}</span>
                     </div>
@@ -10717,7 +10011,7 @@
             ` : ''}
           </div>
 
-          <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 0;">
+          <hr style="border: none; border-top: 1px solid #c7d3e3; margin: 0;">
 
           <!-- 2. 升級方式與開箱策略 -->
           <div>
@@ -10744,14 +10038,14 @@
             </div>
 
             <!-- 累積升級專屬參數 -->
-            <div id="ro-diff-bank-options" style="display: ${isAccumulate ? 'block' : 'none'}; margin-top: 10px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 10px 12px;">
+            <div id="ro-diff-bank-options" style="display: ${isAccumulate ? 'block' : 'none'}; margin-top: 10px; background: #edf3f9; border: 1px solid #c7d3e3; border-radius: 8px; padding: 10px 12px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                <label for="ro-diff-auto-bank" style="cursor: pointer; font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-auto-bank" ${config.autoOpenBank ? 'checked' : ''} style="cursor: pointer; accent-color: #38bdf8;">
+                <label for="ro-diff-auto-bank" style="cursor: pointer; font-size: 12px; color: #344b68; display: flex; align-items: center; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-auto-bank" ${config.autoOpenBank ? 'checked' : ''} style="cursor: pointer; accent-color: #23677a;">
                   <span>${isEn ? 'Auto open card selection during combat (Key B)' : '戰鬥中自動開啟批次選卡 (按 B)'}</span>
                 </label>
               </div>
-              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #94a3b8;">
+              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #455b76;">
                 <span>⏱️ ${isEn ? 'Open Frequency' : '開啟間隔排程'}</span>
                 <select id="ro-modal-bank-trigger" class="ro-diff-select-input" style="width: 170px; padding: 4px 8px; font-size: 11px;">
                   <option value="immediate" ${config.bankTriggerMode === 'immediate' ? 'selected' : ''}>⚡ ${isEn ? 'Immediate (Instant)' : '即時開啟 (累積即開)'}</option>
@@ -10764,45 +10058,45 @@
 
             ${!IS_HANS_SERVER ? `
             <!-- 國際版專屬：出發模式 (正常/簡單) 與 進場倍速 (x1/x2/x3) -->
-            <div style="margin-top: 10px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="margin-top: 10px; background: #edf3f9; border: 1px solid #dcecf1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
               <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
-                <span style="color: #cbd5e1; font-weight: 600;">🎮 ${isEn ? 'Game Mode' : '關卡模式'}</span>
+                <span style="color: #344b68; font-weight: 600;">🎮 ${isEn ? 'Game Mode' : '關卡模式'}</span>
                 <div style="display: flex; gap: 6px;">
-                  <button type="button" id="ro-mode-btn-normal" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'normal' ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${config.departureMode === 'normal' ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${config.departureMode === 'normal' ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">
+                  <button type="button" id="ro-mode-btn-normal" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'normal' ? '#23677a' : '#c7d3e3'}; background: ${config.departureMode === 'normal' ? '#dcecf1' : '#e7eff8'}; color: ${config.departureMode === 'normal' ? '#23677a' : '#455b76'}; font-weight: 600;">
                     ${isEn ? 'Normal (Standard Loot)' : '正常 (標準戰利品)'}
                   </button>
-                  <button type="button" id="ro-mode-btn-easy" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'easy' ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${config.departureMode === 'easy' ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${config.departureMode === 'easy' ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">
+                  <button type="button" id="ro-mode-btn-easy" class="ro-h-btn-test" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${config.departureMode === 'easy' ? '#23677a' : '#c7d3e3'}; background: ${config.departureMode === 'easy' ? '#dcecf1' : '#e7eff8'}; color: ${config.departureMode === 'easy' ? '#23677a' : '#455b76'}; font-weight: 600;">
                     ${isEn ? 'Easy (Less Loot)' : '簡單 (戰利品減少)'}
                   </button>
                 </div>
               </div>
 
               <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
-                <span style="color: #cbd5e1; font-weight: 600;">⚡ ${isEn ? 'Departure Speed' : '出發倍速'}</span>
+                <span style="color: #344b68; font-weight: 600;">⚡ ${isEn ? 'Departure Speed' : '出發倍速'}</span>
                 <div style="display: flex; gap: 6px;">
-                  <button type="button" class="ro-diff-speed-btn" data-speed="1" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 1) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 1) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 1) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x1</button>
-                  <button type="button" class="ro-diff-speed-btn" data-speed="2" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 2) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 2) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 2) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x2</button>
-                  <button type="button" class="ro-diff-speed-btn" data-speed="3" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#38bdf8' : 'rgba(255,255,255,0.15)'}; background: ${(config.departureSpeed === 3 || !config.departureSpeed) ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)'}; color: ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#38bdf8' : '#94a3b8'}; font-weight: 600;">x3 (推薦)</button>
+                  <button type="button" class="ro-diff-speed-btn" data-speed="1" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 1) ? '#23677a' : '#c7d3e3'}; background: ${(config.departureSpeed === 1) ? '#dcecf1' : '#e7eff8'}; color: ${(config.departureSpeed === 1) ? '#23677a' : '#455b76'}; font-weight: 600;">x1</button>
+                  <button type="button" class="ro-diff-speed-btn" data-speed="2" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 2) ? '#23677a' : '#c7d3e3'}; background: ${(config.departureSpeed === 2) ? '#dcecf1' : '#e7eff8'}; color: ${(config.departureSpeed === 2) ? '#23677a' : '#455b76'}; font-weight: 600;">x2</button>
+                  <button type="button" class="ro-diff-speed-btn" data-speed="3" style="padding: 4px 10px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#23677a' : '#c7d3e3'}; background: ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#dcecf1' : '#e7eff8'}; color: ${(config.departureSpeed === 3 || !config.departureSpeed) ? '#23677a' : '#455b76'}; font-weight: 600;">x3 (推薦)</button>
                 </div>
               </div>
             </div>
             ` : `
-            <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #94a3b8;">
-              <input type="checkbox" id="ro-diff-auto-2x" ${config.auto2xSpeed ? 'checked' : ''} style="cursor: pointer; accent-color: #38bdf8;">
-              <label for="ro-diff-auto-2x" style="cursor: pointer; color: #38bdf8; font-weight: 600;">⚡ ${isEn ? 'Auto enable 2x speed in solo runs (HANS)' : '單人遠征進場自動開啟 2 倍速 (台版 HANS 專屬)'}</label>
+            <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #455b76;">
+              <input type="checkbox" id="ro-diff-auto-2x" ${config.auto2xSpeed ? 'checked' : ''} style="cursor: pointer; accent-color: #23677a;">
+              <label for="ro-diff-auto-2x" style="cursor: pointer; color: #23677a; font-weight: 600;">⚡ ${isEn ? 'Auto enable 2x speed in solo runs (HANS)' : '單人遠征進場自動開啟 2 倍速 (台版 HANS 專屬)'}</label>
             </div>
             `}
             ${window[String.fromCharCode(95, 95, 120, 57, 102, 50, 97)]?.r?.(config, isEn) || ''}
           </div>
 
-          <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 0;">
+          <hr style="border: none; border-top: 1px solid #c7d3e3; margin: 0;">
 
           <!-- 3. 出發關卡難度設定 (國際版 vs 台版) -->
           <div>
             <div class="ro-diff-section-title">
               <span>🎮 ${isEn ? 'Stage Difficulty Sliders' : '出發關卡難度設定 (Difficulty Sliders)'}</span>
               <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: normal; cursor: pointer;">
-                <input type="checkbox" id="ro-diff-enable-custom" ${isCustom ? 'checked' : ''} style="accent-color: #38bdf8; cursor: pointer;">
+                <input type="checkbox" id="ro-diff-enable-custom" ${isCustom ? 'checked' : ''} style="accent-color: #23677a; cursor: pointer;">
                 <span>${isEn ? 'Enable Custom Difficulty' : '啟用自訂難度'}</span>
               </label>
             </div>
@@ -10839,36 +10133,36 @@
               </div>
 
               ${IS_HANS_SERVER ? `
-              <div class="ro-diff-slider-row" style="margin-top:4px; border-top:1px solid rgba(255,255,255,0.08); padding-top:10px;">
-                <span class="ro-diff-slider-label" style="color:#fbbf24;">🎯 ${isEn ? 'Stage Level (Grind Lv)' : '刷關等級 (台版 HANS)'}</span>
-                <input type="range" class="ro-diff-slider-input ro-diff-tier-input" data-key="tier" min="1" max="20" step="1" value="${tierVal}" style="accent-color:#fbbf24;">
-                <span class="ro-diff-slider-val" id="val-tier" style="color:#fbbf24;">Lv ${tierVal}</span>
+              <div class="ro-diff-slider-row" style="margin-top:4px; border-top:1px solid #c7d3e3; padding-top:10px;">
+                <span class="ro-diff-slider-label" style="color:#896108;">🎯 ${isEn ? 'Stage Level (Grind Lv)' : '刷關等級 (台版 HANS)'}</span>
+                <input type="range" class="ro-diff-slider-input ro-diff-tier-input" data-key="tier" min="1" max="20" step="1" value="${tierVal}" style="accent-color:#896108;">
+                <span class="ro-diff-slider-val" id="val-tier" style="color:#896108;">Lv ${tierVal}</span>
               </div>
               ` : ''}
 
               ${!IS_HANS_SERVER ? `
               <!-- 國際版 T3 進階挑戰詞綴 (更強首領、復仇、薩滿圖騰、薩滿施法者) -->
-              <div style="margin-top: 12px; padding: 10px 12px; background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px;">
-                <div style="font-size: 11px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+              <div style="margin-top: 12px; padding: 10px 12px; background: #edf3f9; border: 1px solid #c7d3e3; border-radius: 8px;">
+                <div style="font-size: 11px; font-weight: 600; color: #344b68; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
                   <span>💀 ${isEn ? 'Advanced Modifiers (T3 Affixes)' : '進階挑戰詞綴 (T3 勾選項)'}</span>
-                  <small style="color: #64748b; font-size: 10px;">${isEn ? 'Legendary x2 / Relic Drops' : '需 560 裝備分數 · 傳說 ×2'}</small>
+                  <small style="color: #455b76; font-size: 10px;">${isEn ? 'Legendary x2 / Relic Drops' : '需 560 裝備分數 · 傳說 ×2'}</small>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
-                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="bossUp" ${diff.bossUp ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                    <span><b style="color: #cbd5e1; font-weight: 600;">👑 ${isEn ? 'Stronger Boss' : '更強的首領'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'More HP/DMG, new attack' : '更多血量傷害與新招式'}</small></span>
+                  <label style="cursor: pointer; font-size: 11px; color: #455b76; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="bossUp" ${diff.bossUp ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                    <span><b style="color: #344b68; font-weight: 600;">👑 ${isEn ? 'Stronger Boss' : '更強的首領'}</b><br><small style="color: #455b76; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'More HP/DMG, new attack' : '更多血量傷害與新招式'}</small></span>
                   </label>
-                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
-                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="revenge" ${diff.revenge ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                    <span><b style="color: #cbd5e1; font-weight: 600;">💀 ${isEn ? 'Revenge' : '復仇'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Death heals/buffs nearby' : '死亡時治療強化周圍怪物'}</small></span>
+                  <label style="cursor: pointer; font-size: 11px; color: #455b76; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="revenge" ${diff.revenge ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                    <span><b style="color: #344b68; font-weight: 600;">💀 ${isEn ? 'Revenge' : '復仇'}</b><br><small style="color: #455b76; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Death heals/buffs nearby' : '死亡時治療強化周圍怪物'}</small></span>
                   </label>
-                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
-                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="totem" ${diff.totem ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                    <span><b style="color: #cbd5e1; font-weight: 600;">🗿 ${isEn ? 'Shaman Totem' : '薩滿圖騰'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Totem buffs mobs every 10s' : '每 10 秒強化所有怪物'}</small></span>
+                  <label style="cursor: pointer; font-size: 11px; color: #455b76; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="totem" ${diff.totem ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                    <span><b style="color: #344b68; font-weight: 600;">🗿 ${isEn ? 'Shaman Totem' : '薩滿圖騰'}</b><br><small style="color: #455b76; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Totem buffs mobs every 10s' : '每 10 秒強化所有怪物'}</small></span>
                   </label>
-                  <label style="cursor: pointer; font-size: 11px; color: #94a3b8; display: flex; align-items: flex-start; gap: 6px;">
-                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="caster" ${diff.caster ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                    <span><b style="color: #cbd5e1; font-weight: 600;">🔮 ${isEn ? 'Shaman Caster' : '薩滿施法者'}</b><br><small style="color: #64748b; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Constantly casts on player' : '薩滿不停對玩家施放技能'}</small></span>
+                  <label style="cursor: pointer; font-size: 11px; color: #455b76; display: flex; align-items: flex-start; gap: 6px;">
+                    <input type="checkbox" class="ro-diff-t3-cb" data-t3="caster" ${diff.caster ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                    <span><b style="color: #344b68; font-weight: 600;">🔮 ${isEn ? 'Shaman Caster' : '薩滿施法者'}</b><br><small style="color: #455b76; font-size: 9px; line-height: 1.1; display: block; margin-top: 1px;">${isEn ? 'Constantly casts on player' : '薩滿不停對玩家施放技能'}</small></span>
                   </label>
                 </div>
               </div>
@@ -10883,60 +10177,60 @@
             </div>
           </div>
 
-          <hr style="border: none; border-top: 1px solid rgba(255, 255, 255, 0.08); margin: 0;">
+          <hr style="border: none; border-top: 1px solid #c7d3e3; margin: 0;">
 
           <!-- 4. 官方原生自動輔助功能 (Native Game Automations) -->
           <div>
             <div class="ro-diff-section-title">
               <span>⚙️ ${isEn ? 'Native Game Automations & Display' : '官方原生自動輔助與顯示 (Native Automations)'}</span>
-              <small style="color: #64748b; font-size: 11px;">${IS_HANS_SERVER ? (isEn ? 'HANS Server Exclusive' : '台版 HANS 專屬設定') : (isEn ? 'Global Server Exclusive' : '國際版專屬設定')}</small>
+              <small style="color: #455b76; font-size: 11px;">${IS_HANS_SERVER ? (isEn ? 'HANS Server Exclusive' : '台版 HANS 專屬設定') : (isEn ? 'Global Server Exclusive' : '國際版專屬設定')}</small>
             </div>
 
-            <div style="background: rgba(30, 41, 59, 0.4); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="background: #edf3f9; border: 1px solid #c7d3e3; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;">
               ${!IS_HANS_SERVER ? `
               <!-- 🌐 國際版官方原生自動開箱與技能 -->
-              <div style="font-size: 11px; color: #94a3b8; margin-bottom: 2px;">
+              <div style="font-size: 11px; color: #455b76; margin-bottom: 2px;">
                 ${isEn ? 'Auto clicks the official native random select buttons at bottom of picker (#pk-bar):' : '當挑選卡片視窗彈出時，自動點擊底部原生按鈕 (#pk-bar)，遊戲不暫停且原生隨機挑選：'}
               </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-native-skill" ${config.nativeAutoSkill ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #38bdf8;">⚡ ${isEn ? 'Auto Skills (Native)' : '自動技能 (官方原生)'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Triggers native [Auto Skill] button' : '點擊底部原生「自動技能」按鈕'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-native-skill" ${config.nativeAutoSkill ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #23677a;">⚡ ${isEn ? 'Auto Skills (Native)' : '自動技能 (官方原生)'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Triggers native [Auto Skill] button' : '點擊底部原生「自動技能」按鈕'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-native-chest" ${config.nativeAutoChest ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #38bdf8;">📦 ${isEn ? 'Auto Chest (Native)' : '自動寶箱 (官方原生)'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Triggers native [Auto Chest] button' : '點擊底部原生「自動寶箱」按鈕'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-native-chest" ${config.nativeAutoChest ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #23677a;">📦 ${isEn ? 'Auto Chest (Native)' : '自動寶箱 (官方原生)'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Triggers native [Auto Chest] button' : '點擊底部原生「自動寶箱」按鈕'}</small></span>
                 </label>
               </div>
               ` : `
               <!-- 🇹🇼 台版官方原生開關與 ESC 設定 -->
-              <div style="font-size: 11px; color: #94a3b8; margin-bottom: 2px;">
+              <div style="font-size: 11px; color: #455b76; margin-bottom: 2px;">
                 ${isEn ? 'Automatically synchronizes native in-game settings and pause toggles:' : '戰鬥中自動同步台版原生選卡橫條 (#fp-bar) 與暫停面板各項設定：'}
               </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-auto" ${config.hansAutoPick ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #38bdf8;">🃏 ${isEn ? 'Auto Pick Cards' : '我很強，自動選'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Native auto card picking' : '同步原生 #fp-auto 自動選卡'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-auto" ${config.hansAutoPick ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #23677a;">🃏 ${isEn ? 'Auto Pick Cards' : '我很強，自動選'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Native auto card picking' : '同步原生 #fp-auto 自動選卡'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-fast" ${config.hansFastFlip ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #38bdf8;">⚡ ${isEn ? 'Disable Flip Anim' : '翻牌特效關閉'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Skips card flip animation' : '同步原生 #fp-fast 翻牌無延遲'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-fast" ${config.hansFastFlip ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #23677a;">⚡ ${isEn ? 'Disable Flip Anim' : '翻牌特效關閉'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Skips card flip animation' : '同步原生 #fp-fast 翻牌無延遲'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-save-cards" ${config.hansSaveCards ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #cbd5e1;">💾 ${isEn ? 'Save Level Cards' : '保存升級選卡'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Pause panel: #sv-check' : '暫停選單：保持升級選卡儲存'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-save-cards" ${config.hansSaveCards ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #344b68;">💾 ${isEn ? 'Save Level Cards' : '保存升級選卡'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Pause panel: #sv-check' : '暫停選單：保持升級選卡儲存'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-save-chests" ${config.hansSaveChests ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #cbd5e1;">📦 ${isEn ? 'Save Chests' : '保存寶箱'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Pause panel: #sv-check-ch' : '暫停選單：保持寶箱儲存'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-save-chests" ${config.hansSaveChests ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #344b68;">📦 ${isEn ? 'Save Chests' : '保存寶箱'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Pause panel: #sv-check-ch' : '暫停選單：保持寶箱儲存'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-compact" ${config.hansCompactDrop ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #cbd5e1;">✨ ${isEn ? 'Compact Drops UI' : '精簡掉落顯示'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-compact' : '精簡畫面掉落提示訊息'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-compact" ${config.hansCompactDrop ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #344b68;">✨ ${isEn ? 'Compact Drops UI' : '精簡掉落顯示'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-compact' : '精簡畫面掉落提示訊息'}</small></span>
                 </label>
-                <label style="cursor: pointer; font-size: 11px; color: #cbd5e1; display: flex; align-items: flex-start; gap: 6px;">
-                  <input type="checkbox" id="ro-diff-hans-hide" ${config.hansHideGround ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #38bdf8;">
-                  <span><b style="color: #cbd5e1;">🌿 ${isEn ? 'Hide Ground Drops' : '隱藏地上掉落物'}</b><br><small style="color: #64748b; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-hide' : '隱藏地上雜物大幅提升 FPS'}</small></span>
+                <label style="cursor: pointer; font-size: 11px; color: #344b68; display: flex; align-items: flex-start; gap: 6px;">
+                  <input type="checkbox" id="ro-diff-hans-hide" ${config.hansHideGround ? 'checked' : ''} style="cursor: pointer; margin-top: 2px; accent-color: #23677a;">
+                  <span><b style="color: #344b68;">🌿 ${isEn ? 'Hide Ground Drops' : '隱藏地上掉落物'}</b><br><small style="color: #455b76; font-size: 10px;">${isEn ? 'Loot UI: #lu-p-hide' : '隱藏地上雜物大幅提升 FPS'}</small></span>
                 </label>
               </div>
               `}
@@ -10970,12 +10264,12 @@
             const isTarget = btn.dataset.stageId === stageId;
             const isAuto = btn.dataset.stageId === 'auto';
             const isFest = btn.dataset.stageId === 'louyang';
-            btn.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255, 255, 255, 0.12)';
-            btn.style.background = isTarget ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.6)';
-            btn.style.boxShadow = isTarget ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none';
+            btn.classList.toggle('active', isTarget);
+            btn.style.borderColor = isTarget ? '#23677a' : '#c7d3e3';
+            btn.style.background = isTarget ? '#dcecf1' : '#edf3f9';
             const nameEl = btn.querySelector('div:first-child');
             if (nameEl) {
-              nameEl.style.color = isTarget ? '#38bdf8' : (isAuto ? '#34d399' : (isFest ? '#fbbf24' : '#f8fafc'));
+              nameEl.style.color = isTarget ? '#23677a' : (isAuto ? '#24684f' : (isFest ? '#896108' : '#182945'));
             }
             const statusEl = btn.querySelector('div:last-child span:last-child');
             if (statusEl) {
@@ -11010,16 +10304,16 @@
 
       container.innerHTML = list.map(s => {
         const isSelected = config.targetStage === s.id;
-        const borderCol = isSelected ? '#38bdf8' : 'rgba(255, 255, 255, 0.12)';
-        const bgCol = isSelected ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.6)';
-        const shadow = isSelected ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none';
-        const titleCol = isSelected ? '#38bdf8' : (s.isAuto ? '#34d399' : (s.locked ? '#64748b' : '#f8fafc'));
+        const borderCol = isSelected ? '#23677a' : '#c7d3e3';
+        const bgCol = isSelected ? '#dcecf1' : '#edf3f9';
+        const shadow = isSelected ? '0 0 10px #dcecf1' : 'none';
+        const titleCol = isSelected ? '#23677a' : (s.isAuto ? '#24684f' : (s.locked ? '#455b76' : '#182945'));
         return `
           <button type="button" class="ro-stage-card-btn ${isSelected ? 'active' : ''}" data-stage-id="${s.id}" style="flex: 0 0 148px; background: ${bgCol}; border: 1px solid ${borderCol}; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; box-shadow: ${shadow}; transition: all 0.15s ease; outline: none; user-select: none;">
             <div style="font-size: 11.5px; font-weight: 700; color: ${titleCol}; line-height: 1.3; word-break: break-word;">
               ${s.name}
             </div>
-            <div style="font-size: 10px; color: ${isSelected ? '#93c5fd' : '#94a3b8'}; display: flex; align-items: center; justify-content: space-between; margin-top: auto;">
+            <div style="font-size: 10px; color: ${isSelected ? '#3e617d' : '#455b76'}; display: flex; align-items: center; justify-content: space-between; margin-top: auto;">
               <span>${s.isAuto ? '🚀 自動挑戰' : (s.locked ? '🔒 未解鎖' : '⚔️ 主線地圖')}</span>
               <span>${isSelected ? '✔ 已選中' : ''}</span>
             </div>
@@ -11121,21 +10415,21 @@
     if (btnNormal && btnEasy) {
       btnNormal.onclick = () => {
         config.departureMode = 'normal';
-        btnNormal.style.borderColor = '#38bdf8';
-        btnNormal.style.background = 'rgba(56, 189, 248, 0.3)';
-        btnNormal.style.color = '#38bdf8';
-        btnEasy.style.borderColor = 'rgba(255,255,255,0.15)';
-        btnEasy.style.background = 'rgba(0,0,0,0.3)';
-        btnEasy.style.color = '#94a3b8';
+        btnNormal.style.borderColor = '#23677a';
+        btnNormal.style.background = '#dcecf1';
+        btnNormal.style.color = '#23677a';
+        btnEasy.style.borderColor = '#c7d3e3';
+        btnEasy.style.background = '#e7eff8';
+        btnEasy.style.color = '#455b76';
       };
       btnEasy.onclick = () => {
         config.departureMode = 'easy';
-        btnEasy.style.borderColor = '#38bdf8';
-        btnEasy.style.background = 'rgba(56, 189, 248, 0.3)';
-        btnEasy.style.color = '#38bdf8';
-        btnNormal.style.borderColor = 'rgba(255,255,255,0.15)';
-        btnNormal.style.background = 'rgba(0,0,0,0.3)';
-        btnNormal.style.color = '#94a3b8';
+        btnEasy.style.borderColor = '#23677a';
+        btnEasy.style.background = '#dcecf1';
+        btnEasy.style.color = '#23677a';
+        btnNormal.style.borderColor = '#c7d3e3';
+        btnNormal.style.background = '#e7eff8';
+        btnNormal.style.color = '#455b76';
       };
     }
 
@@ -11145,9 +10439,9 @@
         config.departureSpeed = spd;
         modal.querySelectorAll('.ro-diff-speed-btn').forEach(b => {
           const isTarget = parseInt(b.dataset.speed, 10) === spd;
-          b.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255,255,255,0.15)';
-          b.style.background = isTarget ? 'rgba(56, 189, 248, 0.3)' : 'rgba(0,0,0,0.3)';
-          b.style.color = isTarget ? '#38bdf8' : '#94a3b8';
+          b.style.borderColor = isTarget ? '#23677a' : '#c7d3e3';
+          b.style.background = isTarget ? '#dcecf1' : '#e7eff8';
+          b.style.color = isTarget ? '#23677a' : '#455b76';
         });
       };
     });
@@ -11279,6 +10573,7 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'ro-helper-history-modal';
+      modal.className = 'ro-ui-dialog';
       // 🛡️ 阻斷點擊冒泡，防止外部遊戲畫面或全局監聽器搶走焦點造成下拉或彈窗縮回
       modal.addEventListener('mousedown', (e) => e.stopPropagation());
       modal.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -11311,25 +10606,25 @@
     const canPartialUpdate = !forceFullRebuild && listContainer && modal.querySelector('.ro-hist-modal-box');
 
     const rarityColors = {
-      0: '#94a3b8',
-      1: '#4ade80',
-      2: '#38bdf8',
-      3: '#c084fc',
-      4: '#f59e0b'
+      0: '#455b76',
+      1: '#24684f',
+      2: '#23677a',
+      3: '#704098',
+      4: '#a6741a'
     };
 
     let historyHtml = '';
     if (pickHistory.length === 0) {
       historyHtml = `
-        <div style="text-align: center; padding: 45px 15px; color: #64748b;">
+        <div style="text-align: center; padding: 45px 15px; color: #455b76;">
           <div style="font-size: 34px; margin-bottom: 10px;">📭</div>
-          <div style="font-size: 14px; font-weight: 600; color: #94a3b8; margin-bottom: 6px;">目前尚無技能或道具選擇紀錄</div>
-          <div style="font-size: 11px; color: #64748b; line-height: 1.6;">進入關卡戰鬥升級或開啟寶箱後，將在此自動完整記錄每次三選一（或四選一）的詳細候選清單與最終決策！</div>
+          <div style="font-size: 14px; font-weight: 600; color: #455b76; margin-bottom: 6px;">目前尚無技能或道具選擇紀錄</div>
+          <div style="font-size: 11px; color: #455b76; line-height: 1.6;">進入關卡戰鬥升級或開啟寶箱後，將在此自動完整記錄每次三選一（或四選一）的詳細候選清單與最終決策！</div>
         </div>
       `;
     } else {
       historyHtml = pickHistory.map((item, idx) => {
-        const chosenColor = rarityColors[item.chosenRarity] || '#38bdf8';
+        const chosenColor = rarityColors[item.chosenRarity] || '#23677a';
         const actionsHtml = item.actionsTaken && item.actionsTaken.length ? `
           <div class="ro-hist-actions">
             ${item.actionsTaken.map(act => `<span class="ro-hist-act-tag">${act}</span>`).join('')}
@@ -11337,7 +10632,7 @@
         ` : '';
 
         const cardsGridHtml = (item.candidates || []).map((cand, cIdx) => {
-          const candColor = rarityColors[cand.rarity] || '#94a3b8';
+          const candColor = rarityColors[cand.rarity] || '#455b76';
           const isChosen = cand.isChosen;
           return `
             <div class="ro-hist-cand-card ${isChosen ? 'chosen' : ''}">
@@ -11346,7 +10641,7 @@
                 <span class="ro-hist-cand-idx">#${cIdx + 1}</span>
                 <span class="ro-hist-cand-rarity" style="color: ${candColor};">${cand.rarityName}</span>
               </div>
-              <div class="ro-hist-cand-name" style="color: ${isChosen ? '#34d399' : '#f1f5f9'};">
+              <div class="ro-hist-cand-name" style="color: ${isChosen ? '#24684f' : '#182945'};">
                 ${cand.name}
               </div>
               ${cand.sub ? `<div class="ro-hist-cand-sub" title="${cand.sub}">${cand.sub}</div>` : ''}
@@ -11360,7 +10655,7 @@
           <div class="ro-hist-item">
             <div class="ro-hist-item-header">
               <div class="ro-hist-item-meta">
-                <span class="ro-hist-type-badge ro-hist-type-${item.type || 'skill'}" style="${item.type === 'deity' ? 'background: rgba(245, 158, 11, 0.25); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45);' : (item.type === 'chest' ? 'background: rgba(168, 85, 247, 0.25); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.45);' : '')}">${item.typeName || '⭐ 升級技能'}</span>
+                <span class="ro-hist-type-badge ro-hist-type-${item.type || 'skill'}" style="${item.type === 'deity' ? 'background: rgba(245, 158, 11, 0.25); color: #896108; border: 1px solid rgba(245, 158, 11, 0.45);' : (item.type === 'chest' ? 'background: rgba(168, 85, 247, 0.25); color: #704098; border: 1px solid rgba(168, 85, 247, 0.45);' : '')}">${item.typeName || '⭐ 升級技能'}</span>
                 <span class="ro-hist-time">${item.timeStr || ''}</span>
                 <span class="ro-hist-count">${item.totalCandidates || (item.candidates ? item.candidates.length : 0)} 項候選</span>
               </div>
@@ -11405,286 +10700,12 @@
     }
 
     modal.innerHTML = `
-      <style>
-        #ro-helper-history-modal {
-          position: fixed;
-          top: 0; left: 0; right: 0; bottom: 0;
-          z-index: 999999999;
-          background: rgba(0, 0, 0, 0.78);
-          backdrop-filter: blur(6px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
-          user-select: none;
-        }
-        .ro-hist-modal-box {
-          background: #0f172a;
-          border: 1px solid rgba(255, 255, 255, 0.15);
-          border-radius: 14px;
-          width: 680px;
-          max-width: 96vw;
-          max-height: 85vh;
-          display: flex;
-          flex-direction: column;
-          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(16, 185, 129, 0.35);
-          overflow: hidden;
-          color: #f8fafc;
-        }
-        .ro-hist-modal-header {
-          padding: 12px 18px;
-          background: linear-gradient(135deg, #1e293b, #0f172a);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .ro-hist-modal-header h3 {
-          margin: 0;
-          font-size: 15px;
-          color: #34d399;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .ro-hist-btn-clear {
-          background: rgba(239, 68, 68, 0.15);
-          border: 1px solid rgba(239, 68, 68, 0.35);
-          color: #f87171;
-          padding: 3px 9px;
-          border-radius: 4px;
-          font-size: 11px;
-          cursor: pointer;
-          transition: background 0.15s;
-        }
-        .ro-hist-btn-clear:hover {
-          background: rgba(239, 68, 68, 0.3);
-        }
-        .ro-hist-close-btn {
-          background: transparent;
-          border: none;
-          color: #94a3b8;
-          font-size: 18px;
-          cursor: pointer;
-          line-height: 1;
-          padding: 2px 6px;
-          border-radius: 4px;
-        }
-        .ro-hist-close-btn:hover {
-          color: white;
-          background: rgba(255, 255, 255, 0.1);
-        }
-        .ro-hist-modal-sub {
-          padding: 8px 18px;
-          background: rgba(0, 0, 0, 0.35);
-          font-size: 11px;
-          color: #94a3b8;
-          line-height: 1.5;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-        }
-        .ro-hist-modal-body {
-          padding: 14px 18px;
-          overflow-y: auto;
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          flex: 1;
-        }
-        .ro-hist-item {
-          background: rgba(30, 41, 59, 0.55);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 10px;
-          padding: 10px 12px;
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-        .ro-hist-item-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 6px;
-        }
-        .ro-hist-item-meta {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-        }
-        .ro-hist-type-badge {
-          display: inline-block;
-          padding: 1px 6px;
-          border-radius: 4px;
-          font-size: 10px;
-          font-weight: 600;
-          background: rgba(56, 189, 248, 0.2);
-          color: #38bdf8;
-          border: 1px solid rgba(56, 189, 248, 0.3);
-        }
-        .ro-hist-type-chest {
-          background: rgba(245, 158, 11, 0.2);
-          color: #fbbf24;
-          border-color: rgba(245, 158, 11, 0.3);
-        }
-        .ro-hist-type-story {
-          background: rgba(168, 85, 247, 0.2);
-          color: #c084fc;
-          border-color: rgba(168, 85, 247, 0.3);
-        }
-        .ro-hist-time {
-          color: #64748b;
-        }
-        .ro-hist-count {
-          color: #94a3b8;
-          background: rgba(255, 255, 255, 0.06);
-          padding: 1px 5px;
-          border-radius: 3px;
-        }
-        .ro-hist-chosen-summary {
-          font-size: 12px;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 2px;
-        }
-        .ro-hist-chosen-desc {
-          font-size: 11px;
-          color: #94a3b8;
-          line-height: 1.35;
-          word-break: break-word;
-        }
-        .ro-hist-cand-desc {
-          font-size: 10px;
-          color: #cbd5e1;
-          background: rgba(15, 23, 42, 0.45);
-          padding: 2px 5px;
-          border-radius: 4px;
-          margin-top: 3px;
-          line-height: 1.35;
-          word-break: break-word;
-          max-height: 48px;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .ro-hist-rarity-pill {
-          font-size: 10px;
-          padding: 1px 5px;
-          border-radius: 3px;
-          border: 1px solid;
-        }
-        .ro-hist-clone-pill {
-          font-size: 10px;
-          padding: 1px 5px;
-          border-radius: 3px;
-          background: rgba(56, 189, 248, 0.15);
-          color: #38bdf8;
-        }
-        .ro-hist-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 5px;
-          background: rgba(0, 0, 0, 0.25);
-          padding: 4px 8px;
-          border-radius: 6px;
-        }
-        .ro-hist-act-tag {
-          font-size: 10px;
-          color: #cbd5e1;
-        }
-        .ro-hist-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-          gap: 8px;
-        }
-        .ro-hist-cand-card {
-          position: relative;
-          background: rgba(15, 23, 42, 0.65);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 8px;
-          padding: 8px 10px;
-          display: flex;
-          flex-direction: column;
-          gap: 3px;
-          transition: all 0.2s ease;
-        }
-        .ro-hist-cand-card.chosen {
-          border: 2px solid #10b981;
-          background: rgba(16, 185, 129, 0.14);
-          box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
-        }
-        .ro-hist-chosen-badge {
-          position: absolute;
-          top: -7px;
-          right: 6px;
-          background: #10b981;
-          color: white;
-          font-size: 9px;
-          font-weight: bold;
-          padding: 1px 5px;
-          border-radius: 3px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-        }
-        .ro-hist-cand-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-        }
-        .ro-hist-cand-idx {
-          color: #64748b;
-          font-weight: 600;
-        }
-        .ro-hist-cand-name {
-          font-size: 12px;
-          font-weight: 600;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .ro-hist-cand-sub {
-          font-size: 10px;
-          color: #94a3b8;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .ro-hist-cand-clone {
-          font-size: 9px;
-          color: #38bdf8;
-        }
-        .ro-hist-modal-footer {
-          padding: 10px 18px;
-          background: linear-gradient(135deg, #1e293b, #0f172a);
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-        }
-        .ro-hist-footer-note {
-          font-size: 11px;
-          color: #64748b;
-        }
-        .ro-hist-btn-done {
-          background: #10b981;
-          border: none;
-          color: white;
-          border-radius: 6px;
-          padding: 6px 16px;
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-          transition: background 0.15s;
-        }
-        .ro-hist-btn-done:hover {
-          background: #059669;
-        }
-      </style>
-      <div class="ro-hist-modal-box">
+      <div class="ro-hist-modal-box" role="dialog" aria-modal="true" aria-labelledby="ro-history-dialog-title">
         <div class="ro-hist-modal-header">
-          <h3><span>📜</span> 技能與道具選擇歷史紀錄</h3>
+          <h3 id="ro-history-dialog-title"><span>📜</span> 技能與道具選擇歷史紀錄</h3>
           <div style="display: flex; gap: 8px; align-items: center;">
             <button class="ro-hist-btn-clear" id="ro-hist-clear-btn" title="清空所有選卡紀錄">🗑️ 清空紀錄</button>
-            <button class="ro-hist-close-btn" id="ro-hist-close-x">✕</button>
+            <button class="ro-hist-close-btn" id="ro-hist-close-x" aria-label="關閉">✕</button>
           </div>
         </div>
         <div class="ro-hist-modal-sub">
@@ -12161,13 +11182,15 @@
           font-weight: 600;
         }
         /* A standalone HUD for the helper. Game styles are left alone. */
-        #ro-helper-panel {
+        :is(#ro-helper-panel, .ro-ui-dialog) {
           --ro-tile: #f2f6fa;
           --ro-paper: #f7f9fc;
           --ro-ink: #182945;
           --ro-muted: #455b76;
           --ro-accent: #215b72;
           --ro-line: #a9bad0;
+        }
+        #ro-helper-panel {
           position: fixed;
           top: 12px; right: 12px;
           display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
@@ -12329,11 +11352,166 @@
           margin-top: 2px; padding: 7px 1px 0; border-top: 1px solid #c9d5e4;
           font-size: 14px; color: var(--ro-muted);
         }
-        /* Readability overrides for existing helper dialogs, outside the toolbar. */
-        [id^="ro-helper-"][id$="-modal"] { font-size: 16px; line-height: 1.45; }
-        [id^="ro-helper-"][id$="-modal"] :is([style*="font-size: 9px"], [style*="font-size: 10px"], [style*="font-size: 10.5px"], [style*="font-size: 11px"], [style*="font-size: 12px"]) { font-size: 14px !important; }
-        [id^="ro-helper-"][id$="-modal"] :is(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"])) { min-height: 36px; max-width: 100%; }
-        [id^="ro-helper-"][id$="-modal"] :is(button, input, select, a):focus-visible { outline: 2px solid #9bd4ea; outline-offset: 2px; }
+        .ro-ui-dialog {
+          position: fixed; inset: 0; z-index: 999999999;
+          display: none; align-items: center; justify-content: center;
+          padding: 16px; background: #101b32aa; backdrop-filter: blur(3px);
+          font: 16px/1.45 system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif;
+          color: var(--ro-ink); color-scheme: light;
+          --ro-dialog-panel: #edf3f9;
+          --ro-dialog-selected: #dcecf1;
+          --ro-dialog-focus: #23677a;
+          --ro-dialog-soft-line: #c7d3e3;
+          --ro-dialog-frame: 740px;
+        }
+        .ro-ui-dialog *, .ro-ui-dialog *::before, .ro-ui-dialog *::after { box-sizing: border-box; }
+        .ro-ui-dialog:where(#ro-helper-difficulty-modal, #ro-helper-deity-modal) { --ro-dialog-frame: 660px; }
+        .ro-ui-dialog :is(.ro-modal-box, .ro-diff-box, .ro-hist-modal-box) {
+          display: flex; flex-direction: column; overflow: hidden;
+          width: min(100%, var(--ro-dialog-frame)); max-height: min(100%, 900px);
+          background: var(--ro-paper); color: var(--ro-ink);
+          border: 1px solid var(--ro-line); border-radius: 15px;
+          box-shadow: 0 16px 55px #09182b80;
+        }
+        .ro-ui-dialog :is(.ro-modal-header, .ro-diff-header, .ro-hist-modal-header,
+                          .ro-modal-footer, .ro-diff-footer, .ro-hist-modal-footer) {
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 10px; flex-shrink: 0; padding: 12px 16px; background: #e8f0f8;
+        }
+        .ro-ui-dialog :is(.ro-modal-header, .ro-diff-header, .ro-hist-modal-header) { border-bottom: 1px solid var(--ro-dialog-soft-line); }
+        .ro-ui-dialog :is(.ro-modal-footer, .ro-diff-footer, .ro-hist-modal-footer) {
+          flex-wrap: wrap; border-top: 1px solid var(--ro-dialog-soft-line); font-size: 14px;
+        }
+        .ro-ui-dialog .ro-diff-footer { justify-content: flex-end; }
+        .ro-ui-dialog h3, .ro-ui-dialog .ro-diff-title {
+          margin: 0; font-size: 20px; font-weight: 750; line-height: 1.3; color: var(--ro-ink);
+        }
+        .ro-ui-dialog :is(.ro-modal-sub, .ro-hist-modal-sub) {
+          padding: 9px 16px; font-size: 14px; background: var(--ro-dialog-panel);
+          border-bottom: 1px solid var(--ro-dialog-soft-line); color: var(--ro-muted);
+        }
+        .ro-ui-dialog :is(.ro-modal-body, .ro-diff-body, .ro-hist-modal-body) {
+          display: flex; flex: 1 1 auto; flex-direction: column; gap: 11px;
+          min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px;
+        }
+        .ro-ui-dialog :is(.ro-modal-body, .ro-diff-body, .ro-hist-modal-body, #ro-items-list-container, .ro-diff-stage-cards-container) {
+          scrollbar-color: #879db9 #e8eff7;
+        }
+        .ro-ui-dialog button, .ro-ui-dialog :is(input, select) { font-family: inherit; }
+        .ro-ui-dialog button {
+          min-height: 40px; max-width: 100%; padding: 5px 10px; cursor: pointer;
+          background: #f7faff; color: var(--ro-ink); border: 1px solid var(--ro-line); border-radius: 8px;
+          font-size: 14px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere;
+        }
+        .ro-ui-dialog button:hover { filter: brightness(.96); }
+        .ro-ui-dialog :is(button, input, select, [tabindex]):focus-visible,
+        .ro-ui-dialog .ro-h-switch input:focus-visible + .ro-h-slider {
+          outline: 2px solid var(--ro-dialog-focus); outline-offset: 2px;
+        }
+        .ro-ui-dialog :is(.ro-modal-close-btn, .ro-diff-close-x, .ro-hist-close-btn) {
+          flex: 0 0 40px; width: 40px; padding: 0; font-size: 18px;
+        }
+        .ro-ui-dialog :is(.ro-modal-btn-primary, .ro-diff-btn-save, .ro-hist-btn-done) {
+          padding: 7px 16px; background: var(--ro-accent); color: white; border-color: var(--ro-accent);
+          font-size: 15px; font-weight: 750;
+        }
+        .ro-ui-dialog .ro-hist-btn-clear { color: #912e3d; background: #fbecef; border-color: #c78f9a; }
+        .ro-ui-dialog :is(.ro-modal-tabs, .ro-modal-presets, .ro-modal-affixes-wrap) {
+          display: flex; flex-wrap: wrap; flex: 0 0 auto; gap: 6px;
+        }
+        .ro-ui-dialog .ro-modal-search { display: flex; flex: 0 0 auto; }
+        .ro-ui-dialog :is(.ro-modal-search-input, .ro-diff-select-input) {
+          min-height: 42px; width: 100%; min-width: 0; padding: 7px 10px;
+          color: var(--ro-ink); background: #fff; border: 1px solid #8da4be;
+          border-radius: 8px; font-size: 16px;
+        }
+        .ro-ui-dialog .ro-modal-search-input::placeholder { color: var(--ro-muted); }
+        .ro-ui-dialog .ro-modal-toolbar {
+          display: flex; align-items: center; justify-content: space-between; gap: 10px;
+          padding: 8px 10px; background: var(--ro-dialog-panel);
+          border: 1px solid var(--ro-dialog-soft-line); border-radius: 9px;
+        }
+        .ro-ui-dialog .ro-modal-toolbar .ro-h-switch { position: relative; display: inline-block; width: 52px; height: 38px; flex: 0 0 52px; }
+        .ro-ui-dialog .ro-h-switch input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+        .ro-ui-dialog .ro-h-slider { position: absolute; inset: 6px 0; border: 1px solid #7288a3; background: #98a2af; cursor: pointer; }
+        .ro-ui-dialog .ro-h-slider::before { inset: 3px auto auto 3px; width: 18px; height: 18px; }
+        .ro-ui-dialog .ro-h-switch input:checked + .ro-h-slider { background: #408699; border-color: #286175; }
+        .ro-ui-dialog .ro-h-switch input:checked + .ro-h-slider::before { transform: translateX(25px); }
+        .ro-ui-dialog #ro-items-list-container {
+          display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px;
+          min-height: 136px; overflow-y: auto; padding: 3px 5px 3px 3px;
+        }
+        .ro-ui-dialog .ro-modal-skill-row {
+          display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 10px;
+          background: #f4f8fc; border: 1px solid var(--ro-dialog-soft-line);
+          border-radius: 9px; padding: 9px 11px;
+        }
+        .ro-ui-dialog .ro-modal-skill-info { flex: 1; min-width: 0; }
+        .ro-ui-dialog .ro-modal-skill-name {
+          display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px;
+          font-size: 16px; font-weight: 700; overflow-wrap: anywhere;
+        }
+        .ro-ui-dialog :is(.ro-modal-skill-name small, .ro-modal-skill-desc, .ro-diff-card-desc) {
+          color: var(--ro-muted); font-size: 14px; line-height: 1.4; font-weight: 450;
+        }
+        .ro-ui-dialog .ro-modal-skill-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+        .ro-ui-dialog :is(.ro-modal-tab, .ro-modal-tab-btn, .ro-modal-affix-chip, .ro-modal-job-chip-btn, .ro-stage-card-btn).active,
+        .ro-ui-dialog :is(.ro-modal-btn-act.act-focus, .ro-diff-card.active) {
+          background: var(--ro-dialog-selected); color: #164b5a; border-color: #6596a3;
+        }
+        .ro-ui-dialog .ro-modal-btn-act.act-normal { background: #e4ecf7; color: #253c5a; border-color: #839bb7; }
+        .ro-ui-dialog .ro-modal-btn-act.act-banish { background: #f9e4e9; color: #8f2839; border-color: #c58692; }
+        .ro-ui-dialog .ro-modal-affix-chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+        .ro-ui-dialog #ro-modal-job-drawer { border-radius: 9px; padding: 10px; }
+        .ro-ui-dialog .ro-diff-section-title {
+          display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+          gap: 6px; margin-bottom: 8px; font-size: 16px; font-weight: 750;
+        }
+        .ro-ui-dialog .ro-diff-cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .ro-ui-dialog .ro-diff-card {
+          min-width: 0; padding: 10px; cursor: pointer; border-radius: 9px;
+          background: #f4f8fc; border: 1px solid var(--ro-dialog-soft-line);
+        }
+        .ro-ui-dialog .ro-diff-card:hover { border-color: #6d8daa; }
+        .ro-ui-dialog .ro-diff-card-title { margin-bottom: 3px; font-size: 15px; font-weight: 750; }
+        .ro-ui-dialog .ro-diff-slider-row { display: grid; align-items: center; grid-template-columns: minmax(105px, 1fr) minmax(45px, 2fr) 56px; gap: 9px; padding: 6px 0; font-size: 14px; }
+        .ro-ui-dialog .ro-diff-slider-input { min-width: 0; width: 100%; height: 24px; margin: 0; accent-color: var(--ro-dialog-focus); }
+        .ro-ui-dialog .ro-diff-slider-val { color: var(--ro-accent); text-align: end; font-weight: 750; }
+        .ro-ui-dialog .ro-diff-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .ro-ui-dialog .ro-hist-item, .ro-ui-dialog .ro-hist-cand-card {
+          position: relative; min-width: 0; padding: 10px;
+          border: 1px solid var(--ro-dialog-soft-line); border-radius: 9px; background: var(--ro-dialog-panel);
+        }
+        .ro-ui-dialog .ro-hist-item { display: grid; gap: 8px; }
+        .ro-ui-dialog :is(.ro-hist-item-header, .ro-hist-item-meta, .ro-hist-actions, .ro-hist-cand-header) {
+          display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+        }
+        .ro-ui-dialog .ro-hist-item-header { justify-content: space-between; }
+        .ro-ui-dialog :is(.ro-hist-type-badge, .ro-hist-act-tag, .ro-hist-count, .ro-hist-rarity-pill, .ro-hist-clone-pill) {
+          border-radius: 5px; padding: 2px 5px; font-size: 14px; background: #e3edf7;
+        }
+        .ro-ui-dialog .ro-hist-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 6px; }
+        .ro-ui-dialog .ro-hist-cand-card { background: #f9fbfe; overflow-wrap: anywhere; }
+        .ro-ui-dialog .ro-hist-cand-card.chosen { background: #e2f1eb; border-color: #75a692; }
+        .ro-ui-dialog .ro-hist-chosen-badge { color: #245d49; font-size: 14px; font-weight: 750; }
+        .ro-ui-dialog .ro-hist-cand-name { font-weight: 750; font-size: 16px; }
+        .ro-ui-dialog :is(.ro-hist-cand-sub, .ro-hist-cand-desc, .ro-hist-cand-clone, .ro-hist-chosen-desc, .ro-hist-time, .ro-hist-footer-note) {
+          color: var(--ro-muted); font-size: 14px; overflow-wrap: anywhere;
+        }
+        .ro-ui-dialog :is([style*="font-size: 10"], [style*="font-size: 11"], [style*="font-size: 12"], [style*="font-size: 13"]) { font-size: 14px !important; }
+        @media (max-width: 580px) {
+          .ro-ui-dialog { padding: 8px; }
+          .ro-ui-dialog :is(.ro-modal-header, .ro-diff-header, .ro-hist-modal-header, .ro-modal-body, .ro-diff-body,
+                            .ro-hist-modal-body, .ro-modal-footer, .ro-diff-footer, .ro-hist-modal-footer) { padding: 9px 10px; }
+          .ro-ui-dialog :is(.ro-modal-sub, .ro-hist-modal-sub) { padding: 8px 10px; }
+          .ro-ui-dialog h3, .ro-ui-dialog .ro-diff-title { font-size: 18px; }
+          .ro-ui-dialog .ro-modal-skill-row { align-items: stretch; flex-direction: column; gap: 6px; }
+          .ro-ui-dialog .ro-modal-skill-actions > button { flex: 1; }
+          .ro-ui-dialog #ro-modal-job-drawer > div[style*="grid-template-columns"] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+          .ro-ui-dialog .ro-modal-job-chip-btn { white-space: normal !important; }
+          .ro-ui-dialog #ro-items-list-container { overflow: visible; }
+          .ro-ui-dialog .ro-hist-modal-header > div { flex-wrap: wrap; justify-content: flex-end; }
+        }
         @media (max-width: 620px) {
           #ro-helper-panel { top: 8px; right: 8px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
           #ro-helper-header { display: grid; grid-template-columns: minmax(0,1fr) auto auto; width: min(438px, calc(100vw - 16px)); gap: 5px; }
