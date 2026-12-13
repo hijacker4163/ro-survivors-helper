@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18.8
+ * 版本: 2.0.18.10
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,12 +8,10 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.8';
+  const SCRIPT_VERSION = '2.0.18.10';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
-
-  const MARTIAN_RABBIT_LOGO = 'data:image/png;base64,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';
 
   // ==========================================
   // 0.0 全方位反作弊與反偵測金鐘罩 (Stealth & Anti-Detection Shield)
@@ -1245,7 +1243,7 @@
       title: 'RO Survivors 控制中心',
       status_title: '狀態:',
       status_running: '控制中心運作中...',
-      status_standby: '待命中 (未啟動)',
+      status_standby: '待命中',
       btn_start: '▶️ 啟動運作',
       btn_stop: '🛑 停止運作',
       current_job: '🎭 當前職業',
@@ -1337,9 +1335,6 @@
       stats_tooltip: '雙擊可重設所有統計數據（進圖、通關、失敗、中斷次數）',
       confirm_reset_stats: '是否確定重設所有統計數據（包含進圖、通關、失敗、中斷次數）？',
       stats_reset_toast: '統計數據已重設為 0',
-      developer: '開發者',
-      dev_info: '南半球火星兔子工程師 🚀',
-      buy_coffee: '請兔子喝杯咖啡 (Ko-fi)',
       open_skills_config: '🎯 點此彈出【各職業專屬技能】專注與放逐設定視窗',
       open_items_config: '🎒 點此彈出【關卡道具/神祇】專注與放逐設定視窗',
       modal_rarity_first: '⭐ 級別優先',
@@ -1389,7 +1384,7 @@
       title: 'RO Survivors Controller',
       status_title: 'Status:',
       status_running: 'Controller Running...',
-      status_standby: 'Controller Standby (Idle)',
+      status_standby: 'Standby',
       btn_start: '▶️ Start Controller',
       btn_stop: '🛑 Stop Controller',
       current_job: '🎭 Current Class',
@@ -1481,9 +1476,6 @@
       stats_tooltip: 'Double click to reset all statistics (runs, clear, defeats, exits)',
       confirm_reset_stats: 'Are you sure you want to reset all statistics (runs, clear, defeats, exits)?',
       stats_reset_toast: 'Statistics have been reset to 0',
-      developer: 'Developer',
-      dev_info: 'Martian Rabbit in S. Hemisphere 🚀',
-      buy_coffee: 'Buy me a coffee on Ko-fi',
       open_skills_config: '🎯 Click to Configure Class Skills (Focus & Banish)',
       open_items_config: '🎒 Click to Configure In-Run Items & Deities',
       modal_rarity_first: '⭐ Rarity First',
@@ -2073,7 +2065,7 @@
       totem: false,           // 🗿 薩滿圖騰 (國際版 T3 進階詞綴)
       caster: false           // 🔮 薩滿施法者 (國際版 T3 進階詞綴)
     },
-    minimized: false,         // 控制台最小化
+    hudSettingsOpen: false,   // 展開外掛工具列下方的設定
     stats: {
       runsStarted: 0,
       victories: 0,
@@ -2560,6 +2552,7 @@
   function updateStatus(text) {
     if (statusTextEl && statusTextEl.textContent !== text) {
       statusTextEl.textContent = text;
+      statusTextEl.closest('.ro-h-status-box')?.setAttribute('title', text);
     }
   }
 
@@ -8717,7 +8710,7 @@
       festivalNavPhase = 0;
       navStepCount = 0;
       lobbyIdleStartAt = 0;
-      updateStatus('待命中 (點擊上方按鈕啟動)');
+      updateStatus(t('status_standby'));
       return;
     }
 
@@ -11781,8 +11774,61 @@
     });
   }
 
+  function organizeHelperPanel(panel, openSections) {
+    const body = panel.querySelector('#ro-helper-body');
+    const directChild = id => {
+      let item = panel.querySelector('#' + id);
+      while (item && item.parentElement !== body) item = item.parentElement;
+      return item;
+    };
+    const addItems = (parent, ids) => {
+      for (const id of ids) {
+        const item = directChild(id);
+        if (item) parent.appendChild(item);
+      }
+    };
+
+    const header = panel.querySelector('#ro-helper-header');
+    const settingsButton = panel.querySelector('#ro-helper-min-btn');
+    for (const id of ['ro-h-status-text', 'ro-h-toggle-btn']) {
+      const item = directChild(id);
+      if (item) header.insertBefore(item, settingsButton);
+    }
+    const stage = directChild('ro-h-open-diff-btn');
+    if (stage) stage.classList.add('ro-ui-stage');
+    const sections = [
+      ['town', '回村與出發', 'Town & departure', ['ro-h-enter-map', 'ro-h-restart', 'ro-sale', 'ro-synth']],
+      ['battle', '戰鬥與選卡', 'Combat & card choices', ['ro-h-job-toggle-btn', 'ro-h-job-skills-container', 'ro-h-auto-movement', 'ro-h-pick-card', 'ro-h-delay', 'ro-h-loot-roll']],
+      ['advanced', '登入、背景與組隊', 'Login, background & party', ['ro-h-lobby', 'ro-h-resume', 'ro-h-background-mode', 'ro-h-auto-login', 'ro-h-reload-lobby-idle', 'ro-h-party-enabled', 'ro-h-reset-solo-btn', 'ro-h-festival-gacha', 'ro-h-test-btn']]
+    ];
+    const groups = sections.map(([key, zh, en, ids]) => {
+      const group = document.createElement('details');
+      group.className = 'ro-ui-group';
+      group.dataset.helperSection = key;
+      group.open = openSections.has(key);
+      const heading = document.createElement('summary');
+      heading.className = 'ro-ui-group-heading';
+      heading.textContent = config.lang === 'en' ? en : zh;
+      const content = document.createElement('div');
+      content.className = 'ro-ui-group-body';
+      addItems(content, ids);
+      group.append(heading, content);
+      return group;
+    });
+    const tools = document.createElement('div');
+    tools.className = 'ro-ui-tools';
+    addItems(tools, ['ro-h-stats', 'ro-h-history-btn']);
+    body.prepend(...[stage, ...groups, tools].filter(Boolean));
+    for (const toggle of panel.querySelectorAll('.ro-h-switch input')) {
+      const label = toggle.closest('.ro-h-switch').parentElement.querySelector('.ro-h-label');
+      if (label && !toggle.hasAttribute('aria-label')) toggle.setAttribute('aria-label', label.textContent.trim());
+    }
+  }
+
   function createFloatingPanel() {
     const existing = document.getElementById('ro-helper-panel');
+    const openSections = new Set([...(existing?.querySelectorAll('details[data-helper-section][open]') || [])]
+      .map(section => section.dataset.helperSection));
     if (existing) existing.remove();
 
     const panel = document.createElement('div');
@@ -11859,7 +11905,7 @@
         }
         #ro-helper-body {
           padding: 12px 14px;
-          display: ${config.minimized ? 'none' : 'flex'};
+          display: ${config.hudSettingsOpen ? 'flex' : 'none'};
           flex-direction: column;
           gap: 9px;
           max-height: 80vh;
@@ -12048,47 +12094,6 @@
         .ro-h-btn-sub:active {
           filter: brightness(0.92);
         }
-        .ro-h-kofi-btn {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          padding: 6px 10px;
-          background: linear-gradient(135deg, #ff5e5b, #ff8c42);
-          color: #ffffff !important;
-          text-decoration: none;
-          border-radius: 6px;
-          font-weight: 700;
-          font-size: 12px;
-          box-shadow: 0 2px 8px rgba(255, 94, 91, 0.35);
-          transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-        }
-        .ro-h-kofi-btn:hover {
-          filter: brightness(1.1);
-          transform: translateY(-1px);
-          box-shadow: 0 4px 12px rgba(255, 94, 91, 0.5);
-        }
-        .ro-h-kofi-header-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 22px;
-          height: 22px;
-          background: linear-gradient(135deg, #ff5e5b, #ff8c42);
-          color: #ffffff !important;
-          text-decoration: none;
-          border-radius: 6px;
-          font-size: 13px;
-          line-height: 1;
-          box-shadow: 0 2px 6px rgba(255, 94, 91, 0.4);
-          transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
-          cursor: pointer;
-        }
-        .ro-h-kofi-header-btn:hover {
-          filter: brightness(1.15);
-          transform: scale(1.1);
-          box-shadow: 0 3px 10px rgba(255, 94, 91, 0.65);
-        }
         .ro-h-input {
           background: rgba(0, 0, 0, 0.4);
           border: 1px solid rgba(255, 255, 255, 0.15);
@@ -12155,32 +12160,196 @@
           color: #38bdf8;
           font-weight: 600;
         }
+        /* A standalone HUD for the helper. Game styles are left alone. */
+        #ro-helper-panel {
+          --ro-tile: #f2f6fa;
+          --ro-paper: #f7f9fc;
+          --ro-ink: #182945;
+          --ro-muted: #455b76;
+          --ro-accent: #215b72;
+          --ro-line: #a9bad0;
+          position: fixed;
+          top: 12px; right: 12px;
+          display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+          width: max-content; max-width: calc(100vw - 24px);
+          max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+          box-sizing: border-box;
+          background: transparent; color: var(--ro-ink);
+          border: 0; border-radius: 0; box-shadow: none;
+          font: 16px/1.4 system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif;
+          backdrop-filter: none; transition: none; overflow: visible;
+        }
+        #ro-helper-panel *, #ro-helper-panel *::before, #ro-helper-panel *::after { box-sizing: border-box; }
+        #ro-helper-header {
+          display: flex; align-items: stretch; justify-content: flex-end; gap: 7px;
+          padding: 0; border: 0; background: none; min-width: 0; max-width: 100%;
+          flex: 0 0 auto;
+        }
+        #ro-helper-panel #ro-helper-title,
+        #ro-helper-panel .ro-h-status-box,
+        #ro-helper-panel :is(#ro-h-toggle-btn, #ro-helper-min-btn) {
+          display: flex; align-items: center; min-height: 46px; padding: 7px 12px;
+          min-width: 0; margin: 0;
+          border: 1px solid var(--ro-line); border-radius: 13px;
+          background: var(--ro-tile); color: var(--ro-ink);
+          box-shadow: 0 2px 6px #111c3659;
+          font-size: 16px; line-height: 1.3; font-weight: 700;
+          text-align: start;
+        }
+        #ro-helper-panel #ro-helper-title { gap: 7px; white-space: nowrap; }
+        #ro-helper-panel .ro-ui-emblem {
+          display: grid; place-items: center; width: 30px; height: 26px;
+          border: 1px solid #7f9cbc; border-radius: 7px;
+          background: #e2ebf6; color: #274c75;
+          font-size: 13px; letter-spacing: .03em;
+        }
+        #ro-helper-panel .ro-h-status-box { width: 198px; flex-direction: row; gap: 0; }
+        #ro-helper-panel .ro-h-status-line {
+          white-space: normal; overflow: hidden; word-break: normal; overflow-wrap: anywhere;
+          font-size: 16px; color: var(--ro-muted);
+          display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+        }
+        #ro-helper-panel #ro-h-status-text { color: var(--ro-ink) !important; }
+        #ro-helper-panel :is(#ro-h-toggle-btn, #ro-helper-min-btn) {
+          width: auto; flex: 0 0 auto; justify-content: center; white-space: nowrap; cursor: pointer;
+        }
+        #ro-helper-panel #ro-h-toggle-btn.ro-h-btn-start { color: #184d5d; background: #e5f2f4; border-color: #84b4bd; }
+        #ro-helper-panel #ro-h-toggle-btn.ro-h-btn-stop { color: #872e32; background: #fbeaec; border-color: #d89097; }
+        #ro-helper-panel #ro-helper-min-btn { gap: 9px; }
+        #ro-helper-panel #ro-helper-min-btn::after,
+        #ro-helper-panel .ro-ui-group-heading::after {
+          content: ""; width: 7px; height: 7px; flex: 0 0 auto;
+          border-right: 2px solid var(--ro-accent); border-bottom: 2px solid var(--ro-accent);
+          transform: translateY(-2px) rotate(45deg);
+        }
+        #ro-helper-panel #ro-helper-min-btn[aria-expanded="true"]::after,
+        #ro-helper-panel .ro-ui-group[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+        #ro-helper-panel #ro-helper-min-btn[aria-expanded="true"] { background: #e1eef6; border-color: #749ab4; }
+        #ro-helper-panel :is(#ro-h-toggle-btn, #ro-helper-min-btn):hover { filter: brightness(.96); }
+        #ro-helper-body {
+          width: min(438px, 100%); min-height: 0; max-height: none; max-width: 100%;
+          padding: 11px; gap: 8px;
+          color: var(--ro-ink); background: var(--ro-paper);
+          border: 1px solid var(--ro-line); border-radius: 13px;
+          box-shadow: 0 5px 16px #111c3659;
+          scrollbar-color: #899cb6 #e6eef6;
+          overscroll-behavior: contain; overflow: auto;
+        }
+        #ro-helper-panel :is(button, input, select, summary, a):focus-visible,
+        #ro-helper-panel .ro-h-switch input:focus-visible + .ro-h-slider {
+          outline: 2px solid #17647b; outline-offset: 2px;
+        }
+        #ro-helper-panel :is(.ro-ui-group-body, .ro-ui-tools) { display: grid; gap: 8px; min-width: 0; }
+        #ro-helper-panel .ro-ui-stage {
+          margin: 0 !important; padding: 8px 10px !important;
+          background: #edf3f9 !important; border: 1px solid var(--ro-line) !important;
+        }
+        #ro-helper-panel .ro-ui-stage > div:first-child { gap: 8px; }
+        #ro-helper-panel .ro-ui-stage > div:first-child > span {
+          font-size: 14px !important; color: var(--ro-muted) !important;
+        }
+        #ro-helper-panel #ro-h-stage-summary-text {
+          font-size: 14px !important; color: var(--ro-ink) !important;
+          background: transparent !important; border: 0 !important;
+          padding: 1px 0 !important; text-align: start !important;
+          word-break: normal !important; overflow-wrap: anywhere;
+        }
+        #ro-helper-panel .ro-ui-group { background: #f9fbfd; border: 1px solid var(--ro-line); border-radius: 9px; min-width: 0; }
+        #ro-helper-panel .ro-ui-group-heading {
+          min-height: 44px; padding: 8px 11px; border-radius: 8px; list-style: none;
+          display: flex; align-items: center; gap: 8px; cursor: pointer;
+          color: var(--ro-ink); font-weight: 750; font-size: 16px;
+        }
+        #ro-helper-panel .ro-ui-group-heading::-webkit-details-marker { display: none; }
+        #ro-helper-panel .ro-ui-group-heading::after { margin-inline-start: auto; }
+        #ro-helper-panel .ro-ui-group-heading:hover { background: #e9f1f8; }
+        #ro-helper-panel .ro-ui-group-body { padding: 8px 10px 10px; border-top: 1px solid #c9d5e4; }
+        #ro-helper-panel :is(.ro-h-row, .ro-h-row-group) {
+          gap: 8px; min-height: 43px; padding: 7px 9px;
+          border: 1px solid #beccdd; border-radius: 7px;
+          background: #edf3f9; color: var(--ro-ink);
+        }
+        #ro-helper-panel .ro-h-row { flex-wrap: wrap; }
+        #ro-helper-panel :is(.ro-h-row, .ro-h-row-group):hover { background: #e5eef7; }
+        #ro-helper-panel .ro-h-label {
+          min-width: 0; flex: 1; font-size: 16px; line-height: 1.35; font-weight: 600;
+          overflow-wrap: anywhere; color: var(--ro-ink);
+        }
+        #ro-helper-body :is([style*="font-size: 10px"],[style*="font-size: 11px"],[style*="font-size: 12px"]) { font-size: 14px !important; }
+        #ro-helper-body :is([style*="color: #94a3b8"],[style*="color: #cbd5e1"],[style*="color: #e2e8f0"],[style*="color: #f8fafc"],[style*="color: #38bdf8"],[style*="color: #7dd3fc"],[style*="color: #c084fc"],[style*="color: #34d399"],[style*="color: #fbbf24"]) { color: var(--ro-muted) !important; }
+        #ro-helper-body :is([style*="color: #f87171"],[style*="color: #fca5a5"]) { color: #a12f34 !important; }
+        #ro-helper-panel :is(button, input, select) { font-family: inherit; }
+        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button) {
+          min-height: 36px; max-width: 100%; padding: 5px 9px !important;
+          border: 1px solid #9fb5cc !important; border-radius: 7px;
+          box-shadow: none !important; background: #e7eff7 !important; color: #223d60 !important;
+          font-size: 15px !important; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+        }
+        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button):hover {
+          background: #dceaf7 !important;
+        }
+        #ro-helper-body .ro-job-chip-btn.active { background: #d4e8ee !important; border-color: #58868e !important; }
+        #ro-helper-body .ro-ui-job {
+          min-width: 0; padding: 7px 9px;
+          border: 1px solid #beccdd; border-radius: 7px; background: #edf3f9;
+        }
+        #ro-helper-body .ro-ui-job > div:first-child { display: flex; align-items: center; gap: 8px; }
+        #ro-helper-body #ro-h-job-drawer { border-color: #beccdd !important; }
+        #ro-helper-body #ro-h-job-skills-container > div[style*="background"] { background: #edf3f9 !important; }
+        #ro-helper-body :is(.ro-h-input, .ro-h-select, #ro-sale select, #ro-synth-budget) {
+          min-height: 36px; max-width: 100%; padding: 4px 8px !important;
+          color: var(--ro-ink) !important; background: #fdfefe !important;
+          border: 1px solid #8aa0ba !important; border-radius: 6px; font-size: 15px !important;
+          color-scheme: light;
+        }
+        #ro-helper-panel .ro-h-switch { position: relative; width: 52px; height: 36px; flex: 0 0 52px; }
+        #ro-helper-panel .ro-h-switch input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+        #ro-helper-panel .ro-h-slider { inset: 5px 0; border: 1px solid #7288a3; background: #989fab; border-radius: 15px; }
+        #ro-helper-panel .ro-h-slider::before { top: 3px; bottom: auto; left: 3px; width: 18px; height: 18px; background: #fff; }
+        #ro-helper-panel input:checked + .ro-h-slider { background: #408699; border-color: #286175; }
+        #ro-helper-panel input:checked + .ro-h-slider::before { transform: translateX(25px); }
+        #ro-helper-panel :is(#ro-sale, #ro-synth) {
+          display: grid; gap: 7px; min-width: 0;
+          background: #edf3f9 !important; color: var(--ro-ink) !important;
+          border: 1px solid #beccdd; padding: 8px 9px !important; font-size: 14px !important;
+        }
+        #ro-helper-panel :is(#ro-sale, #ro-synth) label {
+          display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px;
+          min-height: 36px; font-size: 15px; cursor: pointer;
+        }
+        #ro-helper-panel :is(#ro-sale, #ro-synth) > label:first-child { font-size: 16px; font-weight: 750; }
+        #ro-helper-panel :is(#ro-sale, #ro-synth) input[type="checkbox"] { width: 17px; height: 17px; margin: 0; flex: 0 0 auto; accent-color: var(--ro-accent); }
+        #ro-helper-panel :is(#ro-sale, #ro-synth) output { color: #284f5c !important; overflow-wrap: anywhere; font-size: 14px; }
+        #ro-helper-panel #ro-synth-recipes > div { overflow-wrap: anywhere; }
+        #ro-helper-panel .ro-h-stats { font-size: 14px; line-height: 1.5; color: var(--ro-ink); white-space: normal; overflow-wrap: anywhere; }
+        #ro-helper-panel .ro-h-stats b { color: var(--ro-ink); }
+        #ro-helper-panel .ro-h-stats-reset-btn { min-height: 36px; font-size: 14px; color: #8f2635; }
+        #ro-helper-panel .ro-ui-settings-footer {
+          display: flex; gap: 8px; align-items: center; justify-content: space-between;
+          margin-top: 2px; padding: 7px 1px 0; border-top: 1px solid #c9d5e4;
+          font-size: 14px; color: var(--ro-muted);
+        }
+        /* Readability overrides for existing helper dialogs, outside the toolbar. */
+        [id^="ro-helper-"][id$="-modal"] { font-size: 16px; line-height: 1.45; }
+        [id^="ro-helper-"][id$="-modal"] :is([style*="font-size: 9px"], [style*="font-size: 10px"], [style*="font-size: 10.5px"], [style*="font-size: 11px"], [style*="font-size: 12px"]) { font-size: 14px !important; }
+        [id^="ro-helper-"][id$="-modal"] :is(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"])) { min-height: 36px; max-width: 100%; }
+        [id^="ro-helper-"][id$="-modal"] :is(button, input, select, a):focus-visible { outline: 2px solid #9bd4ea; outline-offset: 2px; }
+        @media (max-width: 620px) {
+          #ro-helper-panel { top: 8px; right: 8px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+          #ro-helper-header { display: grid; grid-template-columns: minmax(0,1fr) auto auto; width: min(438px, calc(100vw - 16px)); gap: 5px; }
+          #ro-helper-panel .ro-h-status-box { grid-column: 1 / -1; grid-row: 2; width: auto; min-height: 38px; }
+          #ro-helper-panel :is(#ro-helper-title, #ro-h-toggle-btn, #ro-helper-min-btn) { padding-inline: 8px; }
+          #ro-helper-panel #ro-helper-title { font-size: 15px; white-space: normal; }
+          #ro-helper-body { padding: 9px; }
+        }
+        @media (max-width: 350px) { #ro-helper-panel .ro-ui-emblem { display: none; } }
+        @media (prefers-reduced-motion: reduce) { #ro-helper-panel, #ro-helper-panel * { transition-duration: 0s !important; } }
       </style>
 
-            <div id="ro-helper-header">
-        <div id="ro-helper-title" style="display: flex; align-items: center; gap: 7px;">
-          <a href="https://github.com/hijacker4163/ro-survivors-helper" target="_blank" rel="noopener noreferrer" title="🐰 Martian Rabbit (火星兔子程式員) - GitHub Repo" style="display: flex; align-items: center; text-decoration: none;">
-            <img id="ro-h-logo" src="${MARTIAN_RABBIT_LOGO}" alt="Logo" style="width: 26px; height: 26px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(56, 189, 248, 0.4); box-shadow: 0 0 6px rgba(56, 189, 248, 0.35); cursor: pointer; transition: transform 0.15s ease;" onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1.0)'">
-          </a>
-          <div style="display: flex; flex-direction: column; line-height: 1.25;">
-            <span style="font-weight: 700; color: #f8fafc; font-size: 13px; letter-spacing: 0.3px;">
-              ${t('title')}
-            </span>
-            <div style="display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-              <span style="font-size: 9.5px; font-weight: 600; padding: 0.5px 4px; border-radius: 3px; background: ${IS_HANS_SERVER ? 'rgba(56, 189, 248, 0.2)' : 'rgba(148, 163, 184, 0.2)'}; color: ${IS_HANS_SERVER ? '#38bdf8' : '#cbd5e1'}; border: 1px solid ${IS_HANS_SERVER ? 'rgba(56, 189, 248, 0.4)' : 'rgba(148, 163, 184, 0.3)'};">
-                ${IS_HANS_SERVER ? '台版 HANS' : '國際版'}
-              </span>
-              <small style="color: #38bdf8; font-size: 10.5px; font-weight: 600;">v${SCRIPT_VERSION}</small>
-            </div>
-          </div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <button id="ro-helper-lang-btn" class="ro-h-lang-header-btn" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #cbd5e1; font-size: 11px; padding: 2px 6px; border-radius: 4px; cursor: pointer; line-height: 1.2;" title="切換語言 / Switch Language (中文/English)">${config.lang === 'en' ? '🌐 中文' : '🌐 EN'}</button>
-          <a href="https://ko-fi.com/martianrabbit" target="_blank" rel="noopener noreferrer" class="ro-h-kofi-header-btn" title="☕ ${t('buy_coffee')}">☕</a>
-          <button id="ro-helper-min-btn" title="最小化/展開">${config.minimized ? '＋' : '—'}</button>
-        </div>
+      <div id="ro-helper-header">
+        <div id="ro-helper-title" title="RO Survivors Helper"><span class="ro-ui-emblem" aria-hidden="true">RO</span>${config.lang === 'en' ? 'Helper' : '冒險助手'}</div>
+        <button id="ro-helper-min-btn" type="button">${config.lang === 'en' ? 'Settings' : '設定'}</button>
       </div>
-
       <div id="ro-helper-body">
         <div class="ro-h-status-box">
           <div class="ro-h-status-line">
@@ -12193,8 +12362,8 @@
         </button>
 
         <!-- 🎭 當前職業展示按鈕與快速切換方塊抽屜 -->
-        <div style="background: rgba(30, 41, 59, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 6px 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between;">
+        <div class="ro-ui-job">
+          <div>
             <span class="ro-h-label">${t('current_job')}</span>
             <button type="button" id="ro-h-job-toggle-btn" style="background: rgba(14, 165, 233, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 6px; padding: 4px 10px; color: #38bdf8; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s ease;">
               <span id="ro-h-job-curr-title">${JOB_DATABASE[config.selectedJob]?.icon || '🎭'} ${JOB_DATABASE[config.selectedJob]?.name || config.selectedJob}</span>
@@ -12470,19 +12639,14 @@
           <span>${t('stats_runs')}: <b>${config.stats.runsStarted || 0}</b></span> | <span style="color: #34d399;">${t('stats_victories')}: <b>${config.stats.victories || 0}</b></span> | <span style="color: ${(config.stats.deaths || 0) > 0 ? '#f87171' : '#cbd5e1'};">${t('stats_deaths')}: <b>${config.stats.deaths || 0}</b></span> | <span style="color: ${(config.stats.aborted || 0) > 0 ? '#fbbf24' : '#cbd5e1'};" title="手動放棄 / ESC退出 / 斷線">${t('stats_aborted')}: <b>${config.stats.aborted || 0}</b></span>
         </div>
 
-        <!-- 🐰 開發者資訊與請喝咖啡贊助按鈕 -->
-        <div class="ro-h-footer-box" style="margin-top: 2px; padding-top: 8px; border-top: 1px dashed rgba(255, 255, 255, 0.12); display: flex; flex-direction: column; gap: 6px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #94a3b8;">
-            <span>🐰 <b>${t('developer')}</b></span>
-            <span style="color: #cbd5e1;" title="位於南半球從火星下來的兔子程式員">${t('dev_info')}</span>
-          </div>
-          <a href="https://ko-fi.com/martianrabbit" target="_blank" rel="noopener noreferrer" class="ro-h-kofi-btn" title="位於南半球從火星下來的兔子程式員，感謝您的支持！">
-            <span>☕</span> ${t('buy_coffee')}
-          </a>
+        <div class="ro-ui-settings-footer">
+          <span>RO Survivors · v${SCRIPT_VERSION}</span>
+          <button id="ro-helper-lang-btn" type="button" title="切換語言 / Switch language">${config.lang === 'en' ? '繁體中文' : 'English'}</button>
         </div>
       </div>
     `;
 
+    organizeHelperPanel(panel, openSections);
     document.body.appendChild(panel);
 
     // 綁定 UI 元素
@@ -12528,10 +12692,7 @@
 
         // 高亮當前選中的 chip
         panel.querySelectorAll('.ro-job-chip-btn').forEach(b => {
-          const isTarget = b.dataset.job === newJob;
-          b.style.borderColor = isTarget ? '#38bdf8' : 'rgba(255,255,255,0.1)';
-          b.style.background = isTarget ? 'rgba(56, 189, 248, 0.25)' : 'rgba(15, 23, 42, 0.6)';
-          b.style.color = isTarget ? '#38bdf8' : '#cbd5e1';
+          b.classList.toggle('active', b.dataset.job === newJob);
         });
 
         // 刷新技能清單
@@ -12550,13 +12711,6 @@
     const delayInput = document.getElementById('ro-h-delay');
     const testBtn = document.getElementById('ro-h-test-btn');
 
-        const logoImg = document.getElementById('ro-h-logo');
-    if (logoImg) {
-      logoImg.onclick = (e) => {
-        showToast('🐰 Martian Rabbit (火星兔子程式員) 🚀', 2000);
-      };
-    }
-
     const langBtn = document.getElementById('ro-helper-lang-btn');
     if (langBtn) {
       langBtn.onclick = () => {
@@ -12567,10 +12721,13 @@
       };
     }
 
+    minBtn.setAttribute('aria-controls', 'ro-helper-body');
+    minBtn.setAttribute('aria-expanded', String(!!config.hudSettingsOpen));
+
     minBtn.onclick = () => {
-      config.minimized = !config.minimized;
-      bodyEl.style.display = config.minimized ? 'none' : 'flex';
-      minBtn.textContent = config.minimized ? '＋' : '—';
+      config.hudSettingsOpen = !config.hudSettingsOpen;
+      bodyEl.style.display = config.hudSettingsOpen ? 'flex' : 'none';
+      minBtn.setAttribute('aria-expanded', String(config.hudSettingsOpen));
       saveConfig();
     };
 
@@ -12875,7 +13032,7 @@
     panel.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     header.onmousedown = (e) => {
-      if (e.target === minBtn || e.target.closest('.ro-h-kofi-header-btn')) return;
+      if (e.button !== 0 || e.target.closest('button, a')) return;
       isDragging = true;
       startX = e.clientX;
       startY = e.clientY;
@@ -12884,8 +13041,10 @@
       initTop = rect.top;
       document.onmousemove = (e) => {
         if (!isDragging) return;
-        panel.style.left = `${initLeft + e.clientX - startX}px`;
-        panel.style.top = `${initTop + e.clientY - startY}px`;
+        const left = Math.max(0, Math.min(window.innerWidth - panel.offsetWidth, initLeft + e.clientX - startX));
+        const top = Math.max(0, Math.min(window.innerHeight - panel.offsetHeight, initTop + e.clientY - startY));
+        panel.style.left = left + 'px';
+        panel.style.top = top + 'px';
         panel.style.right = 'auto';
       };
       document.onmouseup = () => {
@@ -13035,7 +13194,7 @@
       return true;
     },
     show: () => {
-      config.minimized = false;
+      config.hudSettingsOpen = true;
       createFloatingPanel();
       openSkillsModal();
     },
