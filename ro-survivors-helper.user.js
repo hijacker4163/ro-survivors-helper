@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.7
+// @version      2.0.18.8
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.7';
+  const SCRIPT_VERSION = '2.0.18.8';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -1996,6 +1996,9 @@
   const defaultConfig = {
     lang: 'zh',               // 介面語言: 'zh' (繁體中文, 預設), 'en' (English)
     enabled: false,           // 總開關 (預設關閉，由玩家手動點擊啟動)
+    autoCardSynth: false,
+    autoCardSynthBudget: 0,
+    autoCardSynthRecipes: [],
     autoSellEnabled: false,
     autoSellQualities: [],
     autoSellTier: 0,
@@ -2105,6 +2108,11 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         const merged = Object.assign({}, defaultConfig, parsed);
+        merged.autoCardSynth = merged.autoCardSynth === true;
+        if (!Number.isSafeInteger(merged.autoCardSynthBudget) || merged.autoCardSynthBudget < 1) merged.autoCardSynthBudget = 0;
+        merged.autoCardSynthRecipes = Array.isArray(merged.autoCardSynthRecipes)
+          ? merged.autoCardSynthRecipes.filter(choice => choice && /^\d+$/.test(choice.id) &&
+            typeof choice.name === 'string' && choice.name && typeof choice.result === 'string' && choice.result) : [];
         merged.autoSellEnabled = merged.autoSellEnabled === true;
         merged.autoSellQualities = Array.isArray(merged.autoSellQualities)
           ? [...new Set(merged.autoSellQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
@@ -2681,13 +2689,17 @@
   }
 
   function walkToHansCaptain(label) {
+    return walkToHansNpc(label, '🏰 大廳：走向遠征隊長...');
+  }
+
+  function walkToHansNpc(label, status) {
     const stage = document.getElementById('stage');
     const bounds = stage?.getBoundingClientRect();
     const target = label?.getBoundingClientRect();
     if (!bounds?.width || !bounds.height || !target?.width || !target.height) return false;
-    updateStatus('🏰 大廳：走向遠征隊長...');
+    updateStatus(status);
     const now = performance.now();
-    const previous = hansCaptainStep;
+    const previous = hansCaptainStep?.status === status ? hansCaptainStep : null;
     if (isWalkingToNpc || now < (previous?.pathUntil || 0)) return true;
 
     // The captain label ends above his head. The player label starts near their feet.
@@ -2699,7 +2711,7 @@
     const distance = Math.hypot(dx, dy);
     const stalled = previous && previous.distance - distance < 8 ? previous.stalled + 1 : 0;
     const lastPath = previous?.lastPath ?? -Infinity;
-    hansCaptainStep = { distance, stalled, lastPath };
+    hansCaptainStep = { status, distance, stalled, lastPath };
     if ((!previous || stalled >= 3) && now - lastPath >= 4500 && clickHansCaptainGround(stage, x, y)) {
       // Movement keys cancel a click-to-walk route. Give the native route time to progress.
       Object.assign(hansCaptainStep, { lastPath: now, pathUntil: now + 1900, stalled: 0 });
@@ -4091,6 +4103,198 @@
 
     return false;
   }
+
+  // HANS card recipes are selected by both their game ID and exact input/output.
+  let cardSynthesis = { phase: 'done' };
+  let cardSynthesisMessage = '';
+  const synthesisTitle = '卡片合成師';
+
+  function parseSynthesisRecipe(row) {
+    const id = row.dataset.id;
+    const name = row.querySelector('.cand-info b')?.textContent.trim();
+    const description = row.querySelector('.cand-info small')?.innerText.trim() || '';
+    const details = /^擁有\s+([\d,]+)\s*／\s*需要\s+([\d,]+)\s*→\s*(.+?)\s*·.+·\s*每張\s+([\d,]+)\s*點$/.exec(description);
+    if (!/^\d+$/.test(id || '') || !name || !details) return null;
+    const [owned, need, cost] = [details[1], details[2], details[4]].map(text => Number(text.replaceAll(',', '')));
+    if (![owned, need, cost].every(Number.isSafeInteger) || owned < 0 || need < 2 || cost <= 0) return null;
+    const button = row.querySelector('button[data-one]');
+    if (button?.dataset.one !== id || button.innerText.trim() !== '合成 1 張') return null;
+    return { id, name, result: details[3], owned, need, cost, button };
+  }
+
+  function isChosenSynthesis(recipe) {
+    return config.autoCardSynthRecipes.some(choice =>
+      choice.id === recipe.id && choice.name === recipe.name && choice.result === recipe.result);
+  }
+
+  function showSynthesisStatus(message) {
+    cardSynthesisMessage = message;
+    const output = document.querySelector('#ro-synth output');
+    if (output) output.textContent = message;
+  }
+
+  function renderChosenSynthesis() {
+    const list = document.getElementById('ro-synth-recipes');
+    if (!list) return;
+    list.replaceChildren();
+    for (const choice of config.autoCardSynthRecipes) {
+      const line = document.createElement('div');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '移除';
+      remove.addEventListener('click', () => {
+        config.autoCardSynthRecipes = config.autoCardSynthRecipes.filter(item => item.id !== choice.id);
+        saveConfig();
+        renderChosenSynthesis();
+      });
+      line.append(choice.name + ' → ' + choice.result + ' ', remove);
+      list.append(line);
+    }
+  }
+
+  function syncSynthesisPicker() {
+    const window = document.getElementById('cardsynth');
+    if (!saleElementVisible(window) || window.querySelector('.ro-title')?.innerText.trim() !== synthesisTitle) return;
+    for (const row of window.querySelectorAll('.sy-row[data-id]')) {
+      const recipe = parseSynthesisRecipe(row);
+      if (!recipe) continue;
+      let add = row.querySelector('.ro-synth-add');
+      if (!add) {
+        add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'ro-btn small ro-synth-add';
+        add.onclick = () => {
+          if (isChosenSynthesis(recipe)) {
+            config.autoCardSynthRecipes = config.autoCardSynthRecipes.filter(choice => choice.id !== recipe.id);
+          } else {
+            config.autoCardSynthRecipes = config.autoCardSynthRecipes.filter(choice => choice.id !== recipe.id);
+            config.autoCardSynthRecipes.push({ id: recipe.id, name: recipe.name, result: recipe.result });
+          }
+          saveConfig();
+          renderChosenSynthesis();
+          syncSynthesisPicker();
+        };
+        recipe.button.parentElement.append(add);
+      }
+      const selected = isChosenSynthesis(recipe);
+      const label = selected ? '取消自動合成' : '加入自動合成';
+      if (add.textContent !== label) add.textContent = label;
+      add.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  function synthesisReceipt(window) {
+    const points = window.querySelector('#sy-kafra')?.innerText.trim() || '';
+    const total = /累計合成\s*([\d,]+)\s*張/.exec(window.innerText);
+    if (!/^\d[\d,]*$/.test(points) || !total) return null;
+    return { points: Number(points.replaceAll(',', '')), total: Number(total[1].replaceAll(',', '')) };
+  }
+
+  function finishCardSynthesis(message) {
+    const window = document.getElementById('cardsynth');
+    if (cardSynthesis.ownsWindow && saleElementVisible(window) &&
+        window.querySelector('.ro-title')?.innerText.trim() === synthesisTitle) {
+      window.querySelector('#sy-close')?.click();
+    }
+    cardSynthesis = { phase: 'done' };
+    showSynthesisStatus(message);
+    return true;
+  }
+
+  function tickCardSynthesis() {
+    if (cardSynthesis.phase === 'done') return false;
+    const enabled = config.autoCardSynth;
+    const configured = config.autoCardSynthBudget > 0 && config.autoCardSynthRecipes.length > 0;
+    const window = document.getElementById('cardsynth');
+    const dialog = document.getElementById('npc-dialog');
+    const open = saleElementVisible(window);
+    const now = Date.now();
+    if (cardSynthesis.phase === 'ready') {
+      if (!enabled || !configured) {
+        if (enabled) showSynthesisStatus('請選配方並設定點數上限');
+        cardSynthesis = { phase: 'done' };
+        return false;
+      }
+      if (open) {
+        showSynthesisStatus('等待手動開啟的合成視窗關閉');
+        return true;
+      }
+      cardSynthesis = { phase: 'walk', started: now, spent: 0, count: 0 };
+    }
+    if (cardSynthesis.phase === 'awaiting') {
+      const action = cardSynthesis.action;
+      if (saleElementVisible(dialog)) {
+        const title = dialog.querySelector('#npc-name')?.innerText.trim();
+        const offer = dialog.querySelector('#npc-text')?.innerText || '';
+        const confirm = dialog.querySelector('#npc-options button.primary');
+        const digits = String(action.recipe.cost);
+        const prices = [...offer.matchAll(/([\d,]+)\s*(?:卡普拉點數|點)(?!數)/g)].map(match => match[1].replaceAll(',', ''));
+        if (action.confirmed || !enabled || !isChosenSynthesis(action.recipe) ||
+            cardSynthesis.spent + action.recipe.cost > config.autoCardSynthBudget ||
+            title !== synthesisTitle || !offer.includes(action.recipe.result) ||
+            prices.length !== 1 || prices[0] !== digits ||
+            !saleElementVisible(confirm) || confirm.disabled || !/^(合成|確認合成|確定合成)$/.test(confirm.innerText.trim()) ||
+            !open || synthesisReceipt(window)?.points !== action.before.points) {
+          showSynthesisStatus('合成確認無法核對，請檢查遊戲對話');
+          return true;
+        }
+        action.confirmed = true;
+        confirm.click();
+        return true;
+      }
+      if (now - action.started > 12000) return finishCardSynthesis('無法核對合成結果，已結束本次合成');
+      const receipt = open ? synthesisReceipt(window) : null;
+      if (!receipt || receipt.total !== action.before.total + 1 ||
+          receipt.points !== action.before.points - action.recipe.cost) return true;
+      cardSynthesis.spent += action.recipe.cost;
+      cardSynthesis.count++;
+      cardSynthesis.phase = 'select';
+    }
+    if (!enabled || !configured) return finishCardSynthesis('本次合成已結束');
+    if (cardSynthesis.phase === 'walk' || cardSynthesis.phase === 'opening') {
+      if (now - cardSynthesis.started > 40000) return finishCardSynthesis('未能開啟卡片合成師，本次略過');
+      if (!open) {
+        if (cardSynthesis.phase === 'opening') return true;
+        const prompt = document.getElementById('lobby-prompt');
+        if (saleElementVisible(prompt) && /^和卡片合成師(?:交談|說話)/.test(prompt.innerText.trim())) {
+          releaseAllMovementKeys();
+          cardSynthesis.phase = 'opening';
+          prompt.click();
+        } else {
+          const label = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+            .find(npc => npc.textContent.trim() === synthesisTitle);
+          if (label) walkToHansNpc(label, '🏰 大廳：走向卡片合成師...');
+          showSynthesisStatus('前往卡片合成師…');
+        }
+        return true;
+      }
+      if (cardSynthesis.phase !== 'opening' || window.querySelector('.ro-title')?.innerText.trim() !== synthesisTitle) {
+        return finishCardSynthesis('合成視窗不符，本次略過');
+      }
+      cardSynthesis.ownsWindow = true;
+      cardSynthesis.phase = 'select';
+    }
+    if (!open || window.querySelector('.ro-title')?.innerText.trim() !== synthesisTitle) {
+      return finishCardSynthesis('合成視窗已關閉');
+    }
+    const before = synthesisReceipt(window);
+    if (!before) return finishCardSynthesis('無法讀取合成點數');
+    const available = Math.min(before.points, config.autoCardSynthBudget - cardSynthesis.spent);
+    const recipe = [...window.querySelectorAll('.sy-row[data-id]')].map(parseSynthesisRecipe)
+      .find(recipe => recipe && isChosenSynthesis(recipe) && recipe.need <= recipe.owned && recipe.cost <= available &&
+        saleElementVisible(recipe.button) && !recipe.button.disabled);
+    if (!recipe) {
+      return finishCardSynthesis(cardSynthesis.count
+        ? '已合成 ' + cardSynthesis.count + ' 張，花費 ' + cardSynthesis.spent.toLocaleString('en-US') + ' 點'
+        : '已選配方的材料不足、超過預算或目前未顯示');
+    }
+    cardSynthesis.phase = 'awaiting';
+    cardSynthesis.action = { recipe, before, started: now, confirmed: false };
+    showSynthesisStatus('合成 ' + recipe.result + '，核對結果中…');
+    recipe.button.click();
+    return true;
+  }
+
 
   // HANS merchant automation.
   const sellNames = ['普通', '優良', '稀有', '史詩', '傳說'];
@@ -7317,6 +7521,7 @@
 
       gameOverResultRecorded = true;
       sale = { phase: 'ready' };
+      cardSynthesis = { phase: 'ready' };
       isCurrentRunActive = false; // 本局正常結算，解除局內鎖
       stopBattleMovement();
       lastBankOpenedAt = 0; // 重置累積開箱計時器
@@ -8492,6 +8697,7 @@
     const state = detectGameState();
     currentGameState = state;
     updateStateBadge(state);
+    if (IS_HANS_SERVER) syncSynthesisPicker();
 
     // ⚙️ 定期同步遊戲原生自動控制項 (國際版 / 台版 HANS)
     syncNativeGameOptions();
@@ -8532,6 +8738,7 @@
       if (!isCurrentRunActive) {
         isCurrentRunActive = true;
         sale = { phase: 'ready' };
+        cardSynthesis = { phase: 'ready' };
         runBankStartedAt = performance.now();
         lastBankOpenedAt = 0;
         lastBankOpenedAt = performance.now(); // 局內重設累積開啟計時
@@ -8642,6 +8849,15 @@
           } catch (error) {
             console.warn('[RO Controller] merchant', error);
             skipMerchantSale('商店畫面異常，請檢查交易紀錄');
+            return;
+          }
+        }
+        if (IS_HANS_SERVER && (state === 'LOBBY' || (state === 'NPC_DIALOG' && cardSynthesis.phase === 'awaiting'))) {
+          try {
+            if (tickCardSynthesis()) return;
+          } catch (error) {
+            console.warn('[RO Controller] card synthesis', error);
+            finishCardSynthesis('合成視窗異常，請檢查卡冊');
             return;
           }
         }
@@ -12248,6 +12464,15 @@
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
         </div>` : ''}
 
+        ${IS_HANS_SERVER ? `
+        <div id="ro-synth" style="padding:9px;background:#182538;border-radius:8px;color:#e2e8f0;font-size:13px">
+          <label><input type="checkbox" id="ro-synth-on" ${config.autoCardSynth ? 'checked' : ''}> 回村自動合成卡片</label>
+          <label>每次回村的點數上限 <input type="number" min="0" step="1" id="ro-synth-budget" value="${config.autoCardSynthBudget || ''}" style="max-width:105px"></label>
+          <div>到卡片合成師的配方旁按「加入自動合成」。0 點或未選配方時不會合成。</div>
+          <div id="ro-synth-recipes"></div>
+          <output style="color:#7dd3fc"></output>
+        </div>` : ''}
+
         <button class="ro-h-btn-history" id="ro-h-history-btn" title="查看技能與道具選擇歷史紀錄">
           ${t('history_btn')}
         </button>
@@ -12633,6 +12858,19 @@
     testBtn.onclick = manualTestPick;
 
     document.getElementById('ro-sale')?.addEventListener('change', applySaleSettings);
+
+    document.getElementById('ro-synth')?.addEventListener('change', event => {
+      const panel = event.currentTarget;
+      config.autoCardSynth = panel.querySelector('#ro-synth-on').checked;
+      const input = panel.querySelector('#ro-synth-budget');
+      const budget = Number(input.value);
+      config.autoCardSynthBudget = Number.isSafeInteger(budget) && budget > 0 ? budget : 0;
+      input.value = config.autoCardSynthBudget || '';
+      saveConfig();
+      showSynthesisStatus(config.autoCardSynth ? '設定已儲存，下次回村時生效' : '回村自動合成已關閉');
+    });
+    renderChosenSynthesis();
+    if (cardSynthesisMessage) showSynthesisStatus(cardSynthesisMessage);
 
     const historyBtn = document.getElementById('ro-h-history-btn');
     if (historyBtn) {
