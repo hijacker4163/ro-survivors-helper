@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.17
+// @version      2.0.18.18
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -2711,10 +2711,15 @@
     const stalled = previous && previous.distance - distance < 8 ? previous.stalled + 1 : 0;
     const lastPath = previous?.lastPath ?? -Infinity;
     hansCaptainStep = { status, distance, stalled, lastPath };
-    if ((!previous || stalled >= 3) && now - lastPath >= 4500 && clickHansCaptainGround(stage, x, y)) {
-      // Movement keys cancel a click-to-walk route. Give the native route time to progress.
-      Object.assign(hansCaptainStep, { lastPath: now, pathUntil: now + 1900, stalled: 0 });
-      return true;
+    // 大廳鍵盤走路無效，只能點地移動。隊長被玩家擋住時，改點隊長周圍偏移空地輪替
+    if (now - lastPath >= 2000) {
+      const offsets = [[0,0],[-90,40],[90,40],[-90,-30],[90,-30],[0,90]];
+      const attempt = previous?.attempt || 0;
+      const [ox, oy] = offsets[attempt % offsets.length];
+      if (clickHansCaptainGround(stage, x + ox, y + oy)) {
+        Object.assign(hansCaptainStep, { lastPath: now, pathUntil: now + 1900, stalled: 0, attempt: attempt + 1 });
+        return true;
+      }
     }
 
     const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
