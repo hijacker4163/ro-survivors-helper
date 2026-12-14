@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.13
+// @version      2.0.18.14
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -6347,10 +6347,14 @@
           // 🚫 放逐名單中的道具：負分避免挑選
           score = -10000000;
         } else if (isFocus) {
-          // 🎯 專注道具：最高階層 (10,000,000 分起跳)，保證超越任何非專注道具
-          // 當級別優先開啟時，高等級專注道具優先 (傳奇 +400,000, 史詩 +300,000 ...)
-          const baseFocus = 10000000;
-          score = baseFocus + (rarityFirst ? rarity * 100000 : rarity * 1000);
+          // 🎯 專注道具：尚未取得的優先道具先選齊，已取得的疊加排後
+          // 例：已選第一優先尋寶率、同時出現第二優先時，先選第二優先，不先疊加第一優先
+          const cardText = card.textContent || '';
+          const isUpgrade = /升級|疊加|目前等級|Lv\.?\s*[1-9]|等級\s*[1-9]|\+[1-9]/.test(cardText) && !/Lv\.?\s*1\b/.test(cardText);
+          const focusOrder = Math.max(0, curFocusItems.findIndex(id => isItemFocusTarget(card, [id])));
+          const orderBonus = (curFocusItems.length - focusOrder) * 10000;
+          const baseFocus = isUpgrade ? 9000000 : 10000000;
+          score = baseFocus + orderBonus + (rarityFirst ? rarity * 100000 : rarity * 1000);
         } else {
           // ⭐ 非專注道具評分：嚴格以【道具品質/階級】為最高順位！
           // 徹底解決使用者反應「有級別更好的道具他也不選」的問題
