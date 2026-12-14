@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.16
+// @version      2.0.18.17
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -2473,6 +2473,7 @@
   // ==========================================
   let isPickingCard = false;
   let isWalkingToNpc = false;
+  let walkingSince = 0;
   let hansCaptainStep = null;
   let isSelectingLobby = false;
   let hasBanishedInThisPick = false;
@@ -2693,7 +2694,10 @@
     updateStatus(status);
     const now = performance.now();
     const previous = hansCaptainStep?.status === status ? hansCaptainStep : null;
-    if (isWalkingToNpc) return true;
+    if (isWalkingToNpc) {
+      if (now - walkingSince > 1200) { isWalkingToNpc = false; releaseAllMovementKeys(); }
+      else return true;
+    }
     // 賣完裝備後卡在商人面前：原生尋路逾時未移動就放棄等待，改方向鍵走
     if (now < (previous?.pathUntil || 0) && now - (previous?.lastPath || 0) < 1900) return true;
 
@@ -2727,7 +2731,7 @@
       keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
     }
     const duration = Math.min(320, Math.max(105, Math.round(distance / 2)));
-    isWalkingToNpc = true;
+    isWalkingToNpc = true; walkingSince = now;
     pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
     return true;
   }
