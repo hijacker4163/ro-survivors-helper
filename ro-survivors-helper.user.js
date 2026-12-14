@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.12
+// @version      2.0.18.13
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1004,7 +1004,7 @@
   {
     "id": "g_avarice",
     "slot": "deity",
-    "name_zh": "貪婪之神",
+    "name_zh": "貪欲之神",
     "name_en": "Deity of Avarice",
     "name_es": "Deity de la avaricia",
     "icon": "2630",
@@ -1013,7 +1013,7 @@
   {
     "id": "g_war",
     "slot": "deity",
-    "name_zh": "戰爭之神",
+    "name_zh": "戰神",
     "name_en": "Deity of War",
     "name_es": "Deity de la guerra",
     "icon": "1530",
@@ -1022,7 +1022,7 @@
   {
     "id": "g_executioner",
     "slot": "deity",
-    "name_zh": "處刑之神",
+    "name_zh": "行刑之神",
     "name_en": "Deity of the Executioner",
     "name_es": "Deity del verdugo",
     "icon": "1413",
@@ -1031,7 +1031,7 @@
   {
     "id": "g_might",
     "slot": "deity",
-    "name_zh": "力量之神",
+    "name_zh": "剛力之神",
     "name_en": "Deity of Might",
     "name_es": "Deity de la fuerza",
     "icon": "2629",
@@ -1040,7 +1040,7 @@
   {
     "id": "g_thought",
     "slot": "deity",
-    "name_zh": "思想之神",
+    "name_zh": "冥思之神",
     "name_en": "Deity of Thought",
     "name_es": "Deity del pensamiento",
     "icon": "6599",
@@ -1049,7 +1049,7 @@
   {
     "id": "g_memory",
     "slot": "deity",
-    "name_zh": "記憶之神",
+    "name_zh": "回憶之神",
     "name_en": "Deity of Memory",
     "name_es": "Deity de la memoria",
     "icon": "6600",
@@ -1058,7 +1058,7 @@
   {
     "id": "g_bulwark",
     "slot": "deity",
-    "name_zh": "堡壘之神",
+    "name_zh": "堅壁之神",
     "name_en": "Deity of the Bulwark",
     "name_es": "Deity del baluarte",
     "icon": "2357",
@@ -1067,7 +1067,7 @@
   {
     "id": "g_wind",
     "slot": "deity",
-    "name_zh": "疾風之神",
+    "name_zh": "風之神",
     "name_en": "Deity of the Wind",
     "name_es": "Deity del viento",
     "icon": "2410",
@@ -1076,7 +1076,7 @@
   {
     "id": "g_life",
     "slot": "deity",
-    "name_zh": "生命之神",
+    "name_zh": "生機之神",
     "name_en": "Deity of Life",
     "name_es": "Deity de la vida",
     "icon": "2353",
@@ -1085,7 +1085,7 @@
   {
     "id": "g_wisdom",
     "slot": "deity",
-    "name_zh": "智慧之神",
+    "name_zh": "睿智之神",
     "name_en": "Deity of Wisdom",
     "name_es": "Deity de la sabiduría",
     "icon": "7019",
@@ -1094,7 +1094,7 @@
   {
     "id": "g_binding",
     "slot": "deity",
-    "name_zh": "束縛之神",
+    "name_zh": "禁錮之神",
     "name_en": "Deity of Binding",
     "name_es": "Deity de la atadura",
     "icon": "7058",
@@ -1103,7 +1103,7 @@
   {
     "id": "g_trickery",
     "slot": "deity",
-    "name_zh": "詭計之神",
+    "name_zh": "詐術之神",
     "name_en": "Deity of Trickery",
     "name_es": "Deity del engaño",
     "icon": "1262",
@@ -1112,7 +1112,7 @@
   {
     "id": "g_torment",
     "slot": "deity",
-    "name_zh": "折磨之神",
+    "name_zh": "折磨神格",
     "name_en": "Deity of Torment",
     "name_es": "Deity del tormento",
     "icon": "2678",
@@ -1370,13 +1370,13 @@
       items_slot_dish: '料理 (6)',
       items_slot_deity: '神祇 (13)',
       items_farm_preset: '💰 打寶專注 (4打寶+護甲神祇)',
-      items_cd_preset: '⏱️ 技能冷卻 (冷卻/詠唱/記憶之神)',
-      items_dmg_preset: '💥 傷害輸出 (傷害/爆擊/戰爭之神)',
-      items_tank_preset: '🛡️ 肉盾生存 (生命/護甲/減傷/堡壘之神)',
+      items_cd_preset: '⏱️ 技能冷卻 (冷卻/詠唱/回憶之神)',
+      items_dmg_preset: '💥 傷害輸出 (傷害/爆擊/戰神)',
+      items_tank_preset: '🛡️ 肉盾生存 (生命/護甲/減傷/堅壁之神)',
       items_recommended: '⭐ 推薦核心 (冷卻/傷害/爆擊)',
       items_reset_all: '⚪ 全部恢復正常',
       items_never_replace_deity: '🚫 不要替換神祇 (已有神祇時不再更換)',
-      items_never_replace_deity_tip: '開啟時，若身上已裝備任何神祇，選卡時將不再選擇新神祇，防止原有神祇（如貪婪之神）被洗掉。',
+      items_never_replace_deity_tip: '開啟時，若身上已裝備任何神祇，選卡時將不再選擇新神祇，防止原有神祇（如貪欲之神）被洗掉。',
       // 戰鬥自動走位
       auto_movement: '🏃 戰鬥自動走位 (智慧拾取/風箏)',
       auto_movement_tip: '戰鬥中自動尋路拾取地面掉落之磁鐵、金寶箱、卡片、神裝、寵物蛋、緊急吃肉求生，無寶物時智慧防守或拉打風箏 (預設開啟)',
@@ -2019,11 +2019,11 @@
     jobSettings: JSON.parse(JSON.stringify(DEFAULT_JOB_SETTINGS)), // 各職業專屬技能配置
     skillsConfigured: false,  // 是否已手動開啟並確認過技能配置彈窗
     itemSettings: {
-      focus: ['p_discovery', 'p_greed', 'e_surprise', 'b_plenty', 'g_bulwark'], // 🎒 打寶專注核心名單 (尋寶藥水、貪婪藥水、驚奇秘藥、豐饒祝福、堡壘之神/護甲神祇)
+      focus: ['p_discovery', 'p_greed', 'e_surprise', 'b_plenty', 'g_bulwark'], // 🎒 打寶專注核心名單 (尋寶藥水、貪婪藥水、驚奇秘藥、豐饒祝福、堅壁之神/護甲神祇)
       banish: [] // 🚫 關卡道具放逐名單
     },
     itemsConfigured: false,   // 是否已手動開啟並確認過道具配置彈窗
-    neverReplaceDeity: true,  // 🚫 不要替換神祇 (已有神祇時不再更換，防止原有神祇如貪婪之神被覆蓋)
+    neverReplaceDeity: true,  // 🚫 不要替換神祇 (已有神祇時不再更換，防止原有神祇如貪欲之神被覆蓋)
     autoMovement: true,       // 🏃 戰鬥自動走位 (預設開啟，智慧拾取寶箱、磁鐵、卡片、裝備、肉塊與經驗)
     movementMode: 'smart_loot', // 走位模式: 'smart_loot' (智慧拾荒撿寶), 'orbital' (圓周風箏拉打), 'stationary_defense' (定點防守求生)
     kitingRadius: 800,        // 🌀 風箏走位半徑 (像素，推薦 400~800)
@@ -6341,7 +6341,7 @@
         let score = 0;
         if (protectDeity && isReplacementDeity) {
           // 🚫 玩家開啟「不要替換神祇」且已裝備神祇：禁止替換，分數降至極低負分 (-10,000,000 分)
-          // 確保選卡引擎優先選擇其他藥水、秘藥、料理或祝福，防止如貪婪之神被覆蓋洗掉
+          // 確保選卡引擎優先選擇其他藥水、秘藥、料理或祝福，防止如貪欲之神被覆蓋洗掉
           score = -10000000;
         } else if (isBanish) {
           // 🚫 放逐名單中的道具：負分避免挑選
@@ -6798,6 +6798,42 @@
       // 【步驟 3】：放逐行為 (Banish Action) ➔ 情境 4
       // 規則：如果技能已滿，但是沒有看到優先（只出現三個普通/不選），則放逐其一，等候刷新，如果還是沒有優先技能再次放逐
       // ==========================================
+      if (isItemTypePicker && config.autoRerollCards && cards.length > 0) {
+        const curFocusItems = config.itemSettings?.focus || [];
+        const hasFocusItem = cards.some(c => isItemFocusTarget(c, curFocusItems));
+        if (!hasFocusItem && curFocusItems.length > 0) {
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
+            const rerollBtn = findRerollCardButton(card, pickedActionAttempts);
+            if (rerollBtn && !rerollBtn.disabled && !rerollBtn.classList.contains('disabled')) {
+              const actId = rerollBtn.getAttribute('data-act') || `r_item_${i}`;
+              pickedActionAttempts.add(`${actId}_${cardName}`);
+              updateStatus(`🎲 無優先道具，單張重抽: [${cardName}]`);
+              currentPickActions.push(`🎲 道具單張重抽: [${cardName}]`);
+              cardPickerOpenedAt = performance.now();
+              triggerActionButton(rerollBtn);
+              setTimeout(() => { executeCardPick(false); }, 820);
+              return;
+            }
+          }
+          if (config.autoRerollAllAfterSingle) {
+            const deckSig = cards.map(c => c.querySelector('.pk-name')?.textContent?.trim() || '').join('_');
+            const rerollDeckBtn = findRerollDeckButton(pickedActionAttempts, deckSig);
+            if (rerollDeckBtn && !rerollDeckBtn.disabled && !rerollDeckBtn.classList.contains('disabled')) {
+              const actId = rerollDeckBtn.getAttribute('data-act') || 'reroll_deck';
+              pickedActionAttempts.add(`${actId}_${deckSig}`);
+              updateStatus('🎲 無優先道具且單張重抽用完，整副重抽...');
+              currentPickActions.push('🎲 道具整副重抽');
+              cardPickerOpenedAt = performance.now();
+              triggerActionButton(rerollDeckBtn);
+              setTimeout(() => { executeCardPick(false); }, 850);
+              return;
+            }
+          }
+        }
+      }
+
       if (isItemTypePicker) {
         const curBanishItems = config.itemSettings?.banish || [];
         for (let i = 0; i < cards.length; i++) {
@@ -9250,10 +9286,10 @@
             <input type="text" class="ro-modal-search-input" id="ro-items-search-input" aria-label="${isEn ? 'Search items' : '搜尋道具'}" placeholder="${isEn ? 'Search item name, effect...' : '搜尋道具名稱、詞綴、效果關鍵字...'}" value="${currentItemSearchQuery}">
           </div>
           <div class="ro-modal-presets">
-            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #a6741a; color: #79580b; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堡壘之神)'}">${t('items_farm_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #205967; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 記憶之神'}">${t('items_cd_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #a02b42; color: #942a3f; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰爭之神'}">${t('items_dmg_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #24785a; color: #24684f; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堡壘之神'}">${t('items_tank_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #a6741a; color: #79580b; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堅壁之神)'}">${t('items_farm_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #205967; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 回憶之神'}">${t('items_cd_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #a02b42; color: #942a3f; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰神'}">${t('items_dmg_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #24785a; color: #24684f; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堅壁之神'}">${t('items_tank_preset')}</button>
             <button class="ro-modal-btn-preset" id="ro-items-preset-rec" style="background: rgba(168, 85, 247, 0.2); border: 1px solid #a855f7; color: #69469b; font-weight: 600;" title="${isEn ? 'Balanced core items' : '均衡全面核心配置 (冷卻/傷害/爆擊)'}">${t('items_recommended')}</button>
             <button class="ro-modal-btn-preset" id="ro-items-preset-reset" style="background: #c7d3e3; border: 1px solid #c7d3e3; color: #344b68;" title="${isEn ? 'Clear all focus and banish settings' : '清空所有道具專注與放逐，全數正常抽卡'}">${t('items_reset_all')}</button>
           </div>
@@ -9346,7 +9382,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '⏱️ Applied Cooldown preset (CD/Cast + Memory)' : '⏱️ 已套用技能冷卻配置 (冷卻/詠唱/記憶之神)', 2000);
+        showToast(isEn ? '⏱️ Applied Cooldown preset (CD/Cast + Memory)' : '⏱️ 已套用技能冷卻配置 (冷卻/詠唱/回憶之神)', 2000);
       };
     }
 
@@ -9358,7 +9394,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '💥 Applied Damage preset (Dmg/Crit + War)' : '💥 已套用傷害輸出配置 (傷害/爆擊/戰爭之神)', 2000);
+        showToast(isEn ? '💥 Applied Damage preset (Dmg/Crit + War)' : '💥 已套用傷害輸出配置 (傷害/爆擊/戰神)', 2000);
       };
     }
 
@@ -9370,7 +9406,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '🛡️ Applied Tank preset (HP/Armor + Bulwark)' : '🛡️ 已套用肉盾生存配置 (生命/護甲/減傷/堡壘之神)', 2000);
+        showToast(isEn ? '🛡️ Applied Tank preset (HP/Armor + Bulwark)' : '🛡️ 已套用肉盾生存配置 (生命/護甲/減傷/堅壁之神)', 2000);
       };
     }
 
