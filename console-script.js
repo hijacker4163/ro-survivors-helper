@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.11';
+  const SCRIPT_VERSION = '2.0.18.12';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -11302,13 +11302,13 @@
         #ro-helper-body :is([style*="color: #94a3b8"],[style*="color: #cbd5e1"],[style*="color: #e2e8f0"],[style*="color: #f8fafc"],[style*="color: #38bdf8"],[style*="color: #7dd3fc"],[style*="color: #c084fc"],[style*="color: #34d399"],[style*="color: #fbbf24"]) { color: var(--ro-muted) !important; }
         #ro-helper-body :is([style*="color: #f87171"],[style*="color: #fca5a5"]) { color: #a12f34 !important; }
         #ro-helper-panel :is(button, input, select) { font-family: inherit; }
-        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button) {
+        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-ui-support-link, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button) {
           min-height: 36px; max-width: 100%; padding: 5px 9px !important;
           border: 1px solid #9fb5cc !important; border-radius: 7px;
           box-shadow: none !important; background: #e7eff7 !important; color: #223d60 !important;
           font-size: 15px !important; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; cursor: pointer;
         }
-        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button):hover {
+        #ro-helper-body :is(#ro-h-open-diff-btn, #ro-helper-lang-btn, .ro-ui-support-link, .ro-h-btn-history, .ro-h-btn-sub, .ro-h-btn-test, #ro-h-job-toggle-btn, .ro-job-chip-btn, #ro-synth-recipes button):hover {
           background: #dceaf7 !important;
         }
         #ro-helper-body .ro-job-chip-btn.active { background: #d4e8ee !important; border-color: #58868e !important; }
@@ -11348,10 +11348,12 @@
         #ro-helper-panel .ro-h-stats b { color: var(--ro-ink); }
         #ro-helper-panel .ro-h-stats-reset-btn { min-height: 36px; font-size: 14px; color: #8f2635; }
         #ro-helper-panel .ro-ui-settings-footer {
-          display: flex; gap: 8px; align-items: center; justify-content: space-between;
+          display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
           margin-top: 2px; padding: 7px 1px 0; border-top: 1px solid #c9d5e4;
           font-size: 14px; color: var(--ro-muted);
         }
+        #ro-helper-panel .ro-ui-footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        #ro-helper-panel .ro-ui-support-link { display: inline-flex; align-items: center; text-decoration: none; }
         .ro-ui-dialog {
           position: fixed; inset: 0; z-index: 999999999;
           display: none; align-items: center; justify-content: center;
@@ -11819,7 +11821,12 @@
 
         <div class="ro-ui-settings-footer">
           <span>RO Survivors · v${SCRIPT_VERSION}</span>
-          <button id="ro-helper-lang-btn" type="button" title="切換語言 / Switch language">${config.lang === 'en' ? '繁體中文' : 'English'}</button>
+          <div class="ro-ui-footer-actions">
+            <a class="ro-ui-support-link" href="https://ko-fi.com/martianrabbit" target="_blank" rel="noopener noreferrer">
+              ${config.lang === 'en' ? '☕ Buy the author a coffee' : '☕ 請作者喝咖啡'}
+            </a>
+            <button id="ro-helper-lang-btn" type="button" title="切換語言 / Switch language">${config.lang === 'en' ? '繁體中文' : 'English'}</button>
+          </div>
         </div>
       </div>
     `;
