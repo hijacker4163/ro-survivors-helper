@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.21
+// @version      2.0.18.22
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.21';
+  const SCRIPT_VERSION = '2.0.18.22';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4348,7 +4348,7 @@
   // HANS merchant automation.
   const sellNames = ['普通', '優良', '稀有', '史詩', '傳說'];
   let sale = { phase: 'ready' };
-  const merchantName = /^裝備商人$/;
+  const merchantName = /^(裝備|礦石)商人$/;
   const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
 
   function showSaleStatus(message) {
@@ -4526,7 +4526,7 @@
       if (sale.phase === 'opening') return true;
       if (sale.phase !== 'walk') return stop('商店已關閉，請核對背包');
       const prompt = document.getElementById('lobby-prompt');
-      if (visible(prompt) && /^和裝備商人交談/.test(prompt.innerText)) {
+      if (visible(prompt) && /^和(裝備|礦石)商人交談/.test(prompt.innerText)) {
         sale.phase = 'opening';
         prompt.click();
       } else if (now >= sale.next) {
@@ -4583,14 +4583,10 @@
       return true;
     }
     if (sale.phase === 'sent') {
-      const itemsGone = !cells().some(c => sale.ids.has(c.dataset.uid));
+      if (cells().some(c => sale.ids.has(c.dataset.uid)) || !get('#shop-quality .q-chip')) return true;
       const points = text => Number(text?.replace(/[,\s]/g, '').replace(/卡普拉點數$/, ''));
-      const balanceOk = points(get('#shop-kafra')?.innerText) === points(sale.balance) + sale.total;
-      // 賣完不卡住：物品消失或餘額入帳任一成立即完成；逾時也關店放行，避免卡在商店
-      if ((itemsGone && balanceOk) || now - sale.start > 8000) {
-        return finish('已售出 ' + sale.ids.size + ' 件');
-      }
-      return true;
+      if (points(get('#shop-kafra')?.innerText) !== points(sale.balance) + sale.total) return true;
+      return finish('已售出 ' + sale.ids.size + ' 件');
     }
     if (sale.phase !== 'scan' || picked().length || get('#shop-total')?.innerText.trim()) return stop('已有手動選取或商店狀態異常');
     if (!allowed.every(q => get('#shop-quality [data-q="' + q + '"]')?.innerText.startsWith(sellNames[q]))) return stop('品質資料不符');
