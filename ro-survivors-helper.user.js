@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.20
+// @version      2.0.18.21
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.12';
+  const SCRIPT_VERSION = '2.0.18.21';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2644,14 +2644,25 @@
   }
 
   // 鍵盤移動與 NPC 識別控制函式
+  const ALL_MOVE_KEYS = [
+    { key: 'w', code: 'KeyW' },
+    { key: 'a', code: 'KeyA' },
+    { key: 's', code: 'KeyS' },
+    { key: 'd', code: 'KeyD' }
+  ];
+  // pressMoveKeys 每次呼叫都獨佔鍵盤控制權：啟動時先取消前一筆尚未到期的放鍵計時器，
+  // 避免舊計時器事後觸發 keyup / callback，誤放掉新按下的鍵或把 isWalkingToNpc 清掉 (逾時計時器競態)。
+  let moveKeyTimer = null;
+  let moveKeyToken = 0;
+  // 按鍵持續時間與看門狗逾時必須一致：看門狗門檻需大於最長持續時間，
+  // 否則會在 pressMoveKeys 自己的放鍵計時器到期前就搶先放鍵，白白打斷正常走位。
+  const NPC_WALK_MAX_HOLD_MS = 1500;
+  const NPC_WALK_WATCHDOG_MS = NPC_WALK_MAX_HOLD_MS + 400;
+
   function releaseAllMovementKeys() {
-    const moveKeys = [
-      { key: 'w', code: 'KeyW' },
-      { key: 'a', code: 'KeyA' },
-      { key: 's', code: 'KeyS' },
-      { key: 'd', code: 'KeyD' }
-    ];
-    for (const k of moveKeys) {
+    if (moveKeyTimer) { clearTimeout(moveKeyTimer); moveKeyTimer = null; }
+    moveKeyToken++;
+    for (const k of ALL_MOVE_KEYS) {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
     }
     isWalkingToNpc = false;
@@ -2659,27 +2670,27 @@
   }
 
   function pressMoveKeys(keys, durationMs, callback) {
+    if (moveKeyTimer) {
+      // 前一筆按鍵尚未放開就被新的一筆取代：先放掉舊鍵，計時器歸零後再接手，
+      // 確保舊計時器之後絕不會再對目前這筆按鍵動手。
+      clearTimeout(moveKeyTimer);
+      moveKeyTimer = null;
+      for (const k of ALL_MOVE_KEYS) {
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
+      }
+    }
+    const token = ++moveKeyToken;
     for (const k of keys) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true }));
     }
-    setTimeout(() => {
+    moveKeyTimer = setTimeout(() => {
+      if (token !== moveKeyToken) return; // 已被更新的一筆按鍵取代，交由新計時器負責
+      moveKeyTimer = null;
       for (const k of keys) {
         window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
       }
       if (callback) callback();
     }, durationMs);
-  }
-
-  function clickHansCaptainGround(stage, x, y) {
-    const canvas = document.elementFromPoint(x, y);
-    if (!canvas?.matches('canvas.ro-cursor, canvas.world3d') || !stage.contains(canvas)) return false;
-    const pointer = {
-      clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse',
-      isPrimary: true, bubbles: true, cancelable: true
-    };
-    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
-    canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
-    return true;
   }
 
   function walkToHansCaptain(label) {
@@ -2695,7 +2706,7 @@
     const now = performance.now();
     const previous = hansCaptainStep?.status === status ? hansCaptainStep : null;
     if (isWalkingToNpc) {
-      if (now - walkingSince > 1200) { isWalkingToNpc = false; releaseAllMovementKeys(); }
+      if (now - walkingSince > NPC_WALK_WATCHDOG_MS) { isWalkingToNpc = false; releaseAllMovementKeys(); }
       else return true;
     }
     // 賣完裝備後卡在商人面前：原生尋路逾時未移動就放棄等待，改方向鍵走
@@ -2710,23 +2721,66 @@
     const distance = Math.hypot(dx, dy);
     const stalled = previous && previous.distance - distance < 8 ? previous.stalled + 1 : 0;
     const lastPath = previous?.lastPath ?? -Infinity;
-    hansCaptainStep = { status, distance, stalled, lastPath };
     // 靠鍵盤走向隊長，不點地（會誤點到人）
 
     const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
     const vertical = dy < 0 ? { key: 'w', code: 'KeyW' } : { key: 's', code: 'KeyS' };
+    const SOUTH = { key: 's', code: 'KeyS' };
+    const NORTH = { key: 'w', code: 'KeyW' };
+    const EAST = { key: 'd', code: 'KeyD' };
+    const WEST = { key: 'a', code: 'KeyA' };
+    const SIDE_PULSE_MS = 300;
+    const SIDE_PULSES = 3;
+    const PROBE_PULSES = 2;
     const keys = [];
+    let detour = null;
     if (Math.abs(dx) >= 45) keys.push(horizontal);
     if (Math.abs(dy) >= 72) keys.push(vertical);
-    if (stalled) {
-      // Try one axis at a time if the direct route runs into scenery.
-      const first = Math.abs(dx) > Math.abs(dy) ? vertical : horizontal;
-      const second = first === vertical ? horizontal : vertical;
-      keys.splice(0, keys.length, stalled % 2 ? first : second);
-    } else if (!keys.length) {
-      keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    if (!keys.length) keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    let duration = Math.min(NPC_WALK_MAX_HOLD_MS, Math.max(400, Math.round(distance * 3)));
+
+    if (stalled || previous?.detour) {
+      // 卡住時改走固定方向的側向繞路：先鎖定前進軸向（擋住進度的那一軸）與一個
+      // 固定側向，撐過幾次側移脈衝 (即使距離暫時變大) 再往前探測，而不是每次都
+      // 朝著目標方向重新計算，導致在障礙物邊緣原地來回打轉。
+      const obstacleAxis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+      const prev = previous?.detour;
+      if (prev) {
+        detour = { ...prev, tries: prev.tries + 1 };
+        if (detour.phase === 'side' && detour.tries >= SIDE_PULSES) {
+          detour = { ...detour, phase: 'probe', tries: 0, refDistance: distance };
+        } else if (detour.phase === 'probe' && detour.tries >= PROBE_PULSES) {
+          const progressed = detour.refDistance - distance > 10;
+          if (progressed) {
+            detour = { ...detour, stuckCycles: 0, phase: 'resume', tries: 0, refDistance: distance };
+          } else {
+            const stuckCycles = detour.stuckCycles + 1;
+            const dir = stuckCycles >= 2 ? (detour.dir.key === 's' ? NORTH : detour.dir.key === 'w' ? SOUTH : detour.dir.key === 'd' ? WEST : EAST) : detour.dir;
+            detour = { ...detour, dir, stuckCycles: stuckCycles >= 2 ? 0 : stuckCycles, phase: 'side', tries: 0, refDistance: distance };
+          }
+        }
+      } else {
+        detour = {
+          axis: obstacleAxis,
+          dir: obstacleAxis === 'horizontal' ? SOUTH : EAST,
+          phase: 'side',
+          tries: 1,
+          stuckCycles: 0,
+          refDistance: distance
+        };
+      }
+      if (detour.phase === 'resume') {
+        detour = null; // 已繞過障礙並接近目標，回復一般導航邏輯
+      } else {
+        const forwardKey = detour.axis === 'horizontal' ? horizontal : vertical;
+        const stepKey = detour.phase === 'side' ? detour.dir : forwardKey;
+        keys.splice(0, keys.length, stepKey);
+        duration = SIDE_PULSE_MS;
+      }
     }
-    const duration = Math.min(1500, Math.max(400, Math.round(distance * 3)));
+    // 接近目標時避免用最長的 1500ms 按鍵脈衝，以免衝過頭或鎖死按鍵。
+    if (distance < 160) duration = Math.min(duration, 350);
+    hansCaptainStep = { status, distance, stalled, lastPath, detour };
     isWalkingToNpc = true; walkingSince = now;
     pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
     return true;

@@ -17,7 +17,7 @@ const dom=new JSDOM(`<div id="ro-sale"><input type="checkbox" id="ro-sale-on"><i
 <button id="lobby-prompt">和裝備商人交談 空白鍵</button>
 <div class="shop-window" hidden><div class="ro-title">裝備商人</div><div id="shop-sell"><div id="shop-filters"><b class="active" data-f="all"></b></div>
 <div id="shop-quality"><button class="q-chip" data-q="1">優良 1</button><button class="q-chip" data-q="3">史詩 1</button></div>
-<div id="shop-info"></div><div id="shop-items"></div><span id="shop-total"></span><span id="shop-kafra">10</span><button id="shop-sell-btn"></button><button id="shop-close"></button></div></div><div hidden id="npc-dialog"><div id="npc-name">礦石商人</div><div id="npc-text">1 件物品，65 卡普拉點數 賣給我如何？</div><div id="npc-options"><button>取消</button><button class="primary">販賣</button></div></div>`);
+<div id="shop-info"></div><div id="shop-items"></div><span id="shop-total"></span><span id="shop-kafra">10</span><button id="shop-sell-btn"></button><button id="shop-close"></button></div></div><div hidden id="npc-dialog"><div id="npc-name">裝備商人</div><div id="npc-text">1 件物品，65 卡普拉點數 賣給我如何？</div><div id="npc-options"><button>取消</button><button class="primary">販賣</button></div></div>`);
 const {document,HTMLElement}=dom.window;
 Object.defineProperty(HTMLElement.prototype,'innerText',{get(){return this.textContent}});
 HTMLElement.prototype.getClientRects=function(){return this.hidden?[]:[{}]};
@@ -130,6 +130,12 @@ assert.match($('#ro-sale output').textContent, /品質/);
 $('[data-quality="1"]').checked = true;
 start('6');$('#npc-text').textContent='1 件物品，66 卡普拉點數 賣給我如何？';
 tick();assert.equal(config.enabled,true);assert.equal(config.autoSellEnabled,true);assert.equal(sent,2);
+start('6');
+$('#npc-name').textContent='礦石商人';
+$('#npc-text').textContent='1 件物品，65 卡普拉點數 賣給我如何？';
+tick();
+assert.equal(sent,2);
+$('#npc-name').textContent='裝備商人';
 start('6');$('#npc-text').textContent='1 件物品，65 卡普拉點數 賣給我如何？';
 bag.firstChild.dataset.uid='different';tick();assert.equal(config.enabled,true);assert.equal(config.autoSellEnabled,true);assert.equal(sent,2);
 start('10');$('#npc-text').textContent='2 件物品，130 卡普拉點數 賣給我如何？';

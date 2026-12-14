@@ -1,6 +1,6 @@
 /**
  * RO Survivors Helper - 控制台直接執行版本 (Console Script)
- * 版本: 2.0.18.11
+ * 版本: 2.0.18.21
  * 
  * 使用方式：
  * 在 RO 遊戲頁面 (F12) 開啟 Console，直接貼上此檔案的所有內容並按 Enter 即可執行。
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.12';
+  const SCRIPT_VERSION = '2.0.18.21';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -993,7 +993,7 @@
   {
     "id": "g_avarice",
     "slot": "deity",
-    "name_zh": "貪婪之神",
+    "name_zh": "貪欲之神",
     "name_en": "Deity of Avarice",
     "name_es": "Deity de la avaricia",
     "icon": "2630",
@@ -1002,7 +1002,7 @@
   {
     "id": "g_war",
     "slot": "deity",
-    "name_zh": "戰爭之神",
+    "name_zh": "戰神",
     "name_en": "Deity of War",
     "name_es": "Deity de la guerra",
     "icon": "1530",
@@ -1011,7 +1011,7 @@
   {
     "id": "g_executioner",
     "slot": "deity",
-    "name_zh": "處刑之神",
+    "name_zh": "行刑之神",
     "name_en": "Deity of the Executioner",
     "name_es": "Deity del verdugo",
     "icon": "1413",
@@ -1020,7 +1020,7 @@
   {
     "id": "g_might",
     "slot": "deity",
-    "name_zh": "力量之神",
+    "name_zh": "剛力之神",
     "name_en": "Deity of Might",
     "name_es": "Deity de la fuerza",
     "icon": "2629",
@@ -1029,7 +1029,7 @@
   {
     "id": "g_thought",
     "slot": "deity",
-    "name_zh": "思想之神",
+    "name_zh": "冥思之神",
     "name_en": "Deity of Thought",
     "name_es": "Deity del pensamiento",
     "icon": "6599",
@@ -1038,7 +1038,7 @@
   {
     "id": "g_memory",
     "slot": "deity",
-    "name_zh": "記憶之神",
+    "name_zh": "回憶之神",
     "name_en": "Deity of Memory",
     "name_es": "Deity de la memoria",
     "icon": "6600",
@@ -1047,7 +1047,7 @@
   {
     "id": "g_bulwark",
     "slot": "deity",
-    "name_zh": "堡壘之神",
+    "name_zh": "堅壁之神",
     "name_en": "Deity of the Bulwark",
     "name_es": "Deity del baluarte",
     "icon": "2357",
@@ -1056,7 +1056,7 @@
   {
     "id": "g_wind",
     "slot": "deity",
-    "name_zh": "疾風之神",
+    "name_zh": "風之神",
     "name_en": "Deity of the Wind",
     "name_es": "Deity del viento",
     "icon": "2410",
@@ -1065,7 +1065,7 @@
   {
     "id": "g_life",
     "slot": "deity",
-    "name_zh": "生命之神",
+    "name_zh": "生機之神",
     "name_en": "Deity of Life",
     "name_es": "Deity de la vida",
     "icon": "2353",
@@ -1074,7 +1074,7 @@
   {
     "id": "g_wisdom",
     "slot": "deity",
-    "name_zh": "智慧之神",
+    "name_zh": "睿智之神",
     "name_en": "Deity of Wisdom",
     "name_es": "Deity de la sabiduría",
     "icon": "7019",
@@ -1083,7 +1083,7 @@
   {
     "id": "g_binding",
     "slot": "deity",
-    "name_zh": "束縛之神",
+    "name_zh": "禁錮之神",
     "name_en": "Deity of Binding",
     "name_es": "Deity de la atadura",
     "icon": "7058",
@@ -1092,7 +1092,7 @@
   {
     "id": "g_trickery",
     "slot": "deity",
-    "name_zh": "詭計之神",
+    "name_zh": "詐術之神",
     "name_en": "Deity of Trickery",
     "name_es": "Deity del engaño",
     "icon": "1262",
@@ -1101,7 +1101,7 @@
   {
     "id": "g_torment",
     "slot": "deity",
-    "name_zh": "折磨之神",
+    "name_zh": "折磨神格",
     "name_en": "Deity of Torment",
     "name_es": "Deity del tormento",
     "icon": "2678",
@@ -1359,13 +1359,13 @@
       items_slot_dish: '料理 (6)',
       items_slot_deity: '神祇 (13)',
       items_farm_preset: '💰 打寶專注 (4打寶+護甲神祇)',
-      items_cd_preset: '⏱️ 技能冷卻 (冷卻/詠唱/記憶之神)',
-      items_dmg_preset: '💥 傷害輸出 (傷害/爆擊/戰爭之神)',
-      items_tank_preset: '🛡️ 肉盾生存 (生命/護甲/減傷/堡壘之神)',
+      items_cd_preset: '⏱️ 技能冷卻 (冷卻/詠唱/回憶之神)',
+      items_dmg_preset: '💥 傷害輸出 (傷害/爆擊/戰神)',
+      items_tank_preset: '🛡️ 肉盾生存 (生命/護甲/減傷/堅壁之神)',
       items_recommended: '⭐ 推薦核心 (冷卻/傷害/爆擊)',
       items_reset_all: '⚪ 全部恢復正常',
       items_never_replace_deity: '🚫 不要替換神祇 (已有神祇時不再更換)',
-      items_never_replace_deity_tip: '開啟時，若身上已裝備任何神祇，選卡時將不再選擇新神祇，防止原有神祇（如貪婪之神）被洗掉。',
+      items_never_replace_deity_tip: '開啟時，若身上已裝備任何神祇，選卡時將不再選擇新神祇，防止原有神祇（如貪欲之神）被洗掉。',
       // 戰鬥自動走位
       auto_movement: '🏃 戰鬥自動走位 (智慧拾取/風箏)',
       auto_movement_tip: '戰鬥中自動尋路拾取地面掉落之磁鐵、金寶箱、卡片、神裝、寵物蛋、緊急吃肉求生，無寶物時智慧防守或拉打風箏 (預設開啟)',
@@ -2008,11 +2008,11 @@
     jobSettings: JSON.parse(JSON.stringify(DEFAULT_JOB_SETTINGS)), // 各職業專屬技能配置
     skillsConfigured: false,  // 是否已手動開啟並確認過技能配置彈窗
     itemSettings: {
-      focus: ['p_discovery', 'p_greed', 'e_surprise', 'b_plenty', 'g_bulwark'], // 🎒 打寶專注核心名單 (尋寶藥水、貪婪藥水、驚奇秘藥、豐饒祝福、堡壘之神/護甲神祇)
+      focus: ['p_discovery', 'p_greed', 'e_surprise', 'b_plenty', 'g_bulwark'], // 🎒 打寶專注核心名單 (尋寶藥水、貪婪藥水、驚奇秘藥、豐饒祝福、堅壁之神/護甲神祇)
       banish: [] // 🚫 關卡道具放逐名單
     },
     itemsConfigured: false,   // 是否已手動開啟並確認過道具配置彈窗
-    neverReplaceDeity: true,  // 🚫 不要替換神祇 (已有神祇時不再更換，防止原有神祇如貪婪之神被覆蓋)
+    neverReplaceDeity: true,  // 🚫 不要替換神祇 (已有神祇時不再更換，防止原有神祇如貪欲之神被覆蓋)
     autoMovement: true,       // 🏃 戰鬥自動走位 (預設開啟，智慧拾取寶箱、磁鐵、卡片、裝備、肉塊與經驗)
     movementMode: 'smart_loot', // 走位模式: 'smart_loot' (智慧拾荒撿寶), 'orbital' (圓周風箏拉打), 'stationary_defense' (定點防守求生)
     kitingRadius: 800,        // 🌀 風箏走位半徑 (像素，推薦 400~800)
@@ -2462,6 +2462,7 @@
   // ==========================================
   let isPickingCard = false;
   let isWalkingToNpc = false;
+  let walkingSince = 0;
   let hansCaptainStep = null;
   let isSelectingLobby = false;
   let hasBanishedInThisPick = false;
@@ -2632,14 +2633,25 @@
   }
 
   // 鍵盤移動與 NPC 識別控制函式
+  const ALL_MOVE_KEYS = [
+    { key: 'w', code: 'KeyW' },
+    { key: 'a', code: 'KeyA' },
+    { key: 's', code: 'KeyS' },
+    { key: 'd', code: 'KeyD' }
+  ];
+  // pressMoveKeys 每次呼叫都獨佔鍵盤控制權：啟動時先取消前一筆尚未到期的放鍵計時器，
+  // 避免舊計時器事後觸發 keyup / callback，誤放掉新按下的鍵或把 isWalkingToNpc 清掉 (逾時計時器競態)。
+  let moveKeyTimer = null;
+  let moveKeyToken = 0;
+  // 按鍵持續時間與看門狗逾時必須一致：看門狗門檻需大於最長持續時間，
+  // 否則會在 pressMoveKeys 自己的放鍵計時器到期前就搶先放鍵，白白打斷正常走位。
+  const NPC_WALK_MAX_HOLD_MS = 1500;
+  const NPC_WALK_WATCHDOG_MS = NPC_WALK_MAX_HOLD_MS + 400;
+
   function releaseAllMovementKeys() {
-    const moveKeys = [
-      { key: 'w', code: 'KeyW' },
-      { key: 'a', code: 'KeyA' },
-      { key: 's', code: 'KeyS' },
-      { key: 'd', code: 'KeyD' }
-    ];
-    for (const k of moveKeys) {
+    if (moveKeyTimer) { clearTimeout(moveKeyTimer); moveKeyTimer = null; }
+    moveKeyToken++;
+    for (const k of ALL_MOVE_KEYS) {
       window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
     }
     isWalkingToNpc = false;
@@ -2647,27 +2659,27 @@
   }
 
   function pressMoveKeys(keys, durationMs, callback) {
+    if (moveKeyTimer) {
+      // 前一筆按鍵尚未放開就被新的一筆取代：先放掉舊鍵，計時器歸零後再接手，
+      // 確保舊計時器之後絕不會再對目前這筆按鍵動手。
+      clearTimeout(moveKeyTimer);
+      moveKeyTimer = null;
+      for (const k of ALL_MOVE_KEYS) {
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
+      }
+    }
+    const token = ++moveKeyToken;
     for (const k of keys) {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: k.key, code: k.code, bubbles: true }));
     }
-    setTimeout(() => {
+    moveKeyTimer = setTimeout(() => {
+      if (token !== moveKeyToken) return; // 已被更新的一筆按鍵取代，交由新計時器負責
+      moveKeyTimer = null;
       for (const k of keys) {
         window.dispatchEvent(new KeyboardEvent('keyup', { key: k.key, code: k.code, bubbles: true }));
       }
       if (callback) callback();
     }, durationMs);
-  }
-
-  function clickHansCaptainGround(stage, x, y) {
-    const canvas = document.elementFromPoint(x, y);
-    if (!canvas?.matches('canvas.ro-cursor, canvas.world3d') || !stage.contains(canvas)) return false;
-    const pointer = {
-      clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse',
-      isPrimary: true, bubbles: true, cancelable: true
-    };
-    canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
-    canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, buttons: 0 }));
-    return true;
   }
 
   function walkToHansCaptain(label) {
@@ -2682,7 +2694,12 @@
     updateStatus(status);
     const now = performance.now();
     const previous = hansCaptainStep?.status === status ? hansCaptainStep : null;
-    if (isWalkingToNpc || now < (previous?.pathUntil || 0)) return true;
+    if (isWalkingToNpc) {
+      if (now - walkingSince > NPC_WALK_WATCHDOG_MS) { isWalkingToNpc = false; releaseAllMovementKeys(); }
+      else return true;
+    }
+    // 賣完裝備後卡在商人面前：原生尋路逾時未移動就放棄等待，改方向鍵走
+    if (now < (previous?.pathUntil || 0) && now - (previous?.lastPath || 0) < 1900) return true;
 
     // The captain label ends above his head. The player label starts near their feet.
     const player = document.querySelector('#lobby-labels .lobby-name.self')?.getBoundingClientRect();
@@ -2693,28 +2710,67 @@
     const distance = Math.hypot(dx, dy);
     const stalled = previous && previous.distance - distance < 8 ? previous.stalled + 1 : 0;
     const lastPath = previous?.lastPath ?? -Infinity;
-    hansCaptainStep = { status, distance, stalled, lastPath };
-    if ((!previous || stalled >= 3) && now - lastPath >= 4500 && clickHansCaptainGround(stage, x, y)) {
-      // Movement keys cancel a click-to-walk route. Give the native route time to progress.
-      Object.assign(hansCaptainStep, { lastPath: now, pathUntil: now + 1900, stalled: 0 });
-      return true;
-    }
+    // 靠鍵盤走向隊長，不點地（會誤點到人）
 
     const horizontal = dx < 0 ? { key: 'a', code: 'KeyA' } : { key: 'd', code: 'KeyD' };
     const vertical = dy < 0 ? { key: 'w', code: 'KeyW' } : { key: 's', code: 'KeyS' };
+    const SOUTH = { key: 's', code: 'KeyS' };
+    const NORTH = { key: 'w', code: 'KeyW' };
+    const EAST = { key: 'd', code: 'KeyD' };
+    const WEST = { key: 'a', code: 'KeyA' };
+    const SIDE_PULSE_MS = 300;
+    const SIDE_PULSES = 3;
+    const PROBE_PULSES = 2;
     const keys = [];
+    let detour = null;
     if (Math.abs(dx) >= 45) keys.push(horizontal);
     if (Math.abs(dy) >= 72) keys.push(vertical);
-    if (stalled) {
-      // Try one axis at a time if the direct route runs into scenery.
-      const first = Math.abs(dx) > Math.abs(dy) ? vertical : horizontal;
-      const second = first === vertical ? horizontal : vertical;
-      keys.splice(0, keys.length, stalled % 2 ? first : second);
-    } else if (!keys.length) {
-      keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    if (!keys.length) keys.push(Math.abs(dx) > Math.abs(dy) ? horizontal : vertical);
+    let duration = Math.min(NPC_WALK_MAX_HOLD_MS, Math.max(400, Math.round(distance * 3)));
+
+    if (stalled || previous?.detour) {
+      // 卡住時改走固定方向的側向繞路：先鎖定前進軸向（擋住進度的那一軸）與一個
+      // 固定側向，撐過幾次側移脈衝 (即使距離暫時變大) 再往前探測，而不是每次都
+      // 朝著目標方向重新計算，導致在障礙物邊緣原地來回打轉。
+      const obstacleAxis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+      const prev = previous?.detour;
+      if (prev) {
+        detour = { ...prev, tries: prev.tries + 1 };
+        if (detour.phase === 'side' && detour.tries >= SIDE_PULSES) {
+          detour = { ...detour, phase: 'probe', tries: 0, refDistance: distance };
+        } else if (detour.phase === 'probe' && detour.tries >= PROBE_PULSES) {
+          const progressed = detour.refDistance - distance > 10;
+          if (progressed) {
+            detour = { ...detour, stuckCycles: 0, phase: 'resume', tries: 0, refDistance: distance };
+          } else {
+            const stuckCycles = detour.stuckCycles + 1;
+            const dir = stuckCycles >= 2 ? (detour.dir.key === 's' ? NORTH : detour.dir.key === 'w' ? SOUTH : detour.dir.key === 'd' ? WEST : EAST) : detour.dir;
+            detour = { ...detour, dir, stuckCycles: stuckCycles >= 2 ? 0 : stuckCycles, phase: 'side', tries: 0, refDistance: distance };
+          }
+        }
+      } else {
+        detour = {
+          axis: obstacleAxis,
+          dir: obstacleAxis === 'horizontal' ? SOUTH : EAST,
+          phase: 'side',
+          tries: 1,
+          stuckCycles: 0,
+          refDistance: distance
+        };
+      }
+      if (detour.phase === 'resume') {
+        detour = null; // 已繞過障礙並接近目標，回復一般導航邏輯
+      } else {
+        const forwardKey = detour.axis === 'horizontal' ? horizontal : vertical;
+        const stepKey = detour.phase === 'side' ? detour.dir : forwardKey;
+        keys.splice(0, keys.length, stepKey);
+        duration = SIDE_PULSE_MS;
+      }
     }
-    const duration = Math.min(320, Math.max(105, Math.round(distance / 2)));
-    isWalkingToNpc = true;
+    // 接近目標時避免用最長的 1500ms 按鍵脈衝，以免衝過頭或鎖死按鍵。
+    if (distance < 160) duration = Math.min(duration, 350);
+    hansCaptainStep = { status, distance, stalled, lastPath, detour };
+    isWalkingToNpc = true; walkingSince = now;
     pressMoveKeys(keys, duration, () => { isWalkingToNpc = false; });
     return true;
   }
@@ -4281,7 +4337,7 @@
   // HANS merchant automation.
   const sellNames = ['普通', '優良', '稀有', '史詩', '傳說'];
   let sale = { phase: 'ready' };
-  const merchantName = /^(裝備|礦石)商人$/;
+  const merchantName = /^裝備商人$/;
   const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
 
   function showSaleStatus(message) {
@@ -4459,7 +4515,7 @@
       if (sale.phase === 'opening') return true;
       if (sale.phase !== 'walk') return stop('商店已關閉，請核對背包');
       const prompt = document.getElementById('lobby-prompt');
-      if (visible(prompt) && /^和(裝備|礦石)商人交談/.test(prompt.innerText)) {
+      if (visible(prompt) && /^和裝備商人交談/.test(prompt.innerText)) {
         sale.phase = 'opening';
         prompt.click();
       } else if (now >= sale.next) {
@@ -4516,10 +4572,14 @@
       return true;
     }
     if (sale.phase === 'sent') {
-      if (cells().some(c => sale.ids.has(c.dataset.uid)) || !get('#shop-quality .q-chip')) return true;
+      const itemsGone = !cells().some(c => sale.ids.has(c.dataset.uid));
       const points = text => Number(text?.replace(/[,\s]/g, '').replace(/卡普拉點數$/, ''));
-      if (points(get('#shop-kafra')?.innerText) !== points(sale.balance) + sale.total) return true;
-      return finish('已售出 ' + sale.ids.size + ' 件');
+      const balanceOk = points(get('#shop-kafra')?.innerText) === points(sale.balance) + sale.total;
+      // 賣完不卡住：物品消失或餘額入帳任一成立即完成；逾時也關店放行，避免卡在商店
+      if ((itemsGone && balanceOk) || now - sale.start > 8000) {
+        return finish('已售出 ' + sale.ids.size + ' 件');
+      }
+      return true;
     }
     if (sale.phase !== 'scan' || picked().length || get('#shop-total')?.innerText.trim()) return stop('已有手動選取或商店狀態異常');
     if (!allowed.every(q => get('#shop-quality [data-q="' + q + '"]')?.innerText.startsWith(sellNames[q]))) return stop('品質資料不符');
@@ -6330,16 +6390,20 @@
         let score = 0;
         if (protectDeity && isReplacementDeity) {
           // 🚫 玩家開啟「不要替換神祇」且已裝備神祇：禁止替換，分數降至極低負分 (-10,000,000 分)
-          // 確保選卡引擎優先選擇其他藥水、秘藥、料理或祝福，防止如貪婪之神被覆蓋洗掉
+          // 確保選卡引擎優先選擇其他藥水、秘藥、料理或祝福，防止如貪欲之神被覆蓋洗掉
           score = -10000000;
         } else if (isBanish) {
           // 🚫 放逐名單中的道具：負分避免挑選
           score = -10000000;
         } else if (isFocus) {
-          // 🎯 專注道具：最高階層 (10,000,000 分起跳)，保證超越任何非專注道具
-          // 當級別優先開啟時，高等級專注道具優先 (傳奇 +400,000, 史詩 +300,000 ...)
-          const baseFocus = 10000000;
-          score = baseFocus + (rarityFirst ? rarity * 100000 : rarity * 1000);
+          // 🎯 專注道具：尚未取得的優先道具先選齊，已取得的疊加排後
+          // 例：已選第一優先尋寶率、同時出現第二優先時，先選第二優先，不先疊加第一優先
+          const cardText = card.textContent || '';
+          const isUpgrade = /升級|疊加|目前等級|Lv\.?\s*[1-9]|等級\s*[1-9]|\+[1-9]/.test(cardText) && !/Lv\.?\s*1\b/.test(cardText);
+          const focusOrder = Math.max(0, curFocusItems.findIndex(id => isItemFocusTarget(card, [id])));
+          const orderBonus = (curFocusItems.length - focusOrder) * 10000;
+          const baseFocus = isUpgrade ? 9000000 : 10000000;
+          score = baseFocus + orderBonus + (rarityFirst ? rarity * 100000 : rarity * 1000);
         } else {
           // ⭐ 非專注道具評分：嚴格以【道具品質/階級】為最高順位！
           // 徹底解決使用者反應「有級別更好的道具他也不選」的問題
@@ -6787,6 +6851,42 @@
       // 【步驟 3】：放逐行為 (Banish Action) ➔ 情境 4
       // 規則：如果技能已滿，但是沒有看到優先（只出現三個普通/不選），則放逐其一，等候刷新，如果還是沒有優先技能再次放逐
       // ==========================================
+      if (isItemTypePicker && config.autoRerollCards && cards.length > 0) {
+        const curFocusItems = config.itemSettings?.focus || [];
+        const hasFocusItem = cards.some(c => isItemFocusTarget(c, curFocusItems));
+        if (!hasFocusItem && curFocusItems.length > 0) {
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
+            const rerollBtn = findRerollCardButton(card, pickedActionAttempts);
+            if (rerollBtn && !rerollBtn.disabled && !rerollBtn.classList.contains('disabled')) {
+              const actId = rerollBtn.getAttribute('data-act') || `r_item_${i}`;
+              pickedActionAttempts.add(`${actId}_${cardName}`);
+              updateStatus(`🎲 無優先道具，單張重抽: [${cardName}]`);
+              currentPickActions.push(`🎲 道具單張重抽: [${cardName}]`);
+              cardPickerOpenedAt = performance.now();
+              triggerActionButton(rerollBtn);
+              setTimeout(() => { executeCardPick(false); }, 820);
+              return;
+            }
+          }
+          if (config.autoRerollAllAfterSingle) {
+            const deckSig = cards.map(c => c.querySelector('.pk-name')?.textContent?.trim() || '').join('_');
+            const rerollDeckBtn = findRerollDeckButton(pickedActionAttempts, deckSig);
+            if (rerollDeckBtn && !rerollDeckBtn.disabled && !rerollDeckBtn.classList.contains('disabled')) {
+              const actId = rerollDeckBtn.getAttribute('data-act') || 'reroll_deck';
+              pickedActionAttempts.add(`${actId}_${deckSig}`);
+              updateStatus('🎲 無優先道具且單張重抽用完，整副重抽...');
+              currentPickActions.push('🎲 道具整副重抽');
+              cardPickerOpenedAt = performance.now();
+              triggerActionButton(rerollDeckBtn);
+              setTimeout(() => { executeCardPick(false); }, 850);
+              return;
+            }
+          }
+        }
+      }
+
       if (isItemTypePicker) {
         const curBanishItems = config.itemSettings?.banish || [];
         for (let i = 0; i < cards.length; i++) {
@@ -9239,10 +9339,10 @@
             <input type="text" class="ro-modal-search-input" id="ro-items-search-input" aria-label="${isEn ? 'Search items' : '搜尋道具'}" placeholder="${isEn ? 'Search item name, effect...' : '搜尋道具名稱、詞綴、效果關鍵字...'}" value="${currentItemSearchQuery}">
           </div>
           <div class="ro-modal-presets">
-            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #a6741a; color: #79580b; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堡壘之神)'}">${t('items_farm_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #205967; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 記憶之神'}">${t('items_cd_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #a02b42; color: #942a3f; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰爭之神'}">${t('items_dmg_preset')}</button>
-            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #24785a; color: #24684f; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堡壘之神'}">${t('items_tank_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-farm" style="background: rgba(245, 158, 11, 0.25); border: 1px solid #a6741a; color: #79580b; font-weight: 700;" title="${isEn ? '4 Loot items (Discovery/Greed/Surprise/Plenty) + Bulwark Deity' : '4 項打寶 (尋寶/貪婪/秘藥/豐饒) + 萬用守護神祇 (堅壁之神)'}">${t('items_farm_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-cd" style="background: rgba(6, 182, 212, 0.2); border: 1px solid #06b6d4; color: #205967; font-weight: 600;" title="${isEn ? 'Cooldown & Cast haste + Deity of Memory' : '技能冷卻縮減與詠唱加速 + 回憶之神'}">${t('items_cd_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-dmg" style="background: rgba(244, 63, 94, 0.2); border: 1px solid #a02b42; color: #942a3f; font-weight: 600;" title="${isEn ? 'Damage & Crit boost + Deity of War' : '傷害強化與爆擊倍率 + 戰神'}">${t('items_dmg_preset')}</button>
+            <button class="ro-modal-btn-preset" id="ro-items-preset-tank" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #24785a; color: #24684f; font-weight: 600;" title="${isEn ? 'HP, Armor, Damage reduction & Regen + Deity of Bulwark' : '生命/護甲/減傷/回血 + 堅壁之神'}">${t('items_tank_preset')}</button>
             <button class="ro-modal-btn-preset" id="ro-items-preset-rec" style="background: rgba(168, 85, 247, 0.2); border: 1px solid #a855f7; color: #69469b; font-weight: 600;" title="${isEn ? 'Balanced core items' : '均衡全面核心配置 (冷卻/傷害/爆擊)'}">${t('items_recommended')}</button>
             <button class="ro-modal-btn-preset" id="ro-items-preset-reset" style="background: #c7d3e3; border: 1px solid #c7d3e3; color: #344b68;" title="${isEn ? 'Clear all focus and banish settings' : '清空所有道具專注與放逐，全數正常抽卡'}">${t('items_reset_all')}</button>
           </div>
@@ -9335,7 +9435,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '⏱️ Applied Cooldown preset (CD/Cast + Memory)' : '⏱️ 已套用技能冷卻配置 (冷卻/詠唱/記憶之神)', 2000);
+        showToast(isEn ? '⏱️ Applied Cooldown preset (CD/Cast + Memory)' : '⏱️ 已套用技能冷卻配置 (冷卻/詠唱/回憶之神)', 2000);
       };
     }
 
@@ -9347,7 +9447,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '💥 Applied Damage preset (Dmg/Crit + War)' : '💥 已套用傷害輸出配置 (傷害/爆擊/戰爭之神)', 2000);
+        showToast(isEn ? '💥 Applied Damage preset (Dmg/Crit + War)' : '💥 已套用傷害輸出配置 (傷害/爆擊/戰神)', 2000);
       };
     }
 
@@ -9359,7 +9459,7 @@
         config.itemSettings.banish = [];
         saveConfig();
         renderItemsModalContent(true);
-        showToast(isEn ? '🛡️ Applied Tank preset (HP/Armor + Bulwark)' : '🛡️ 已套用肉盾生存配置 (生命/護甲/減傷/堡壘之神)', 2000);
+        showToast(isEn ? '🛡️ Applied Tank preset (HP/Armor + Bulwark)' : '🛡️ 已套用肉盾生存配置 (生命/護甲/減傷/堅壁之神)', 2000);
       };
     }
 
