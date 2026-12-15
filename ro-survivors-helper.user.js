@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.29
+// @version      2.0.18.30
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -720,7 +720,7 @@
     "name_en": "Regeneration Potion",
     "name_es": "Poción de regeneración",
     "icon": "501",
-    "desc": "每 5 秒回復指定 HP"
+    "desc": "每 5 秒 +1 HP → 每 5 秒 +5 HP"
   },
   {
     "id": "p_cd",
@@ -729,7 +729,7 @@
     "name_en": "Cooldown Potion",
     "name_es": "Poción de enfriamiento",
     "icon": "656",
-    "desc": "技能冷卻縮減 (Haste)"
+    "desc": "急速 +6 → 急速 +15"
   },
   {
     "id": "p_hp",
@@ -738,7 +738,7 @@
     "name_en": "Life Potion",
     "name_es": "Poción de vida",
     "icon": "504",
-    "desc": "最大生命百分比提升 (+% Max HP)"
+    "desc": "+10% 最大 HP → +20% 最大 HP"
   },
   {
     "id": "p_armor",
@@ -747,16 +747,16 @@
     "name_en": "Armor Potion",
     "name_es": "Poción de armadura",
     "icon": "502",
-    "desc": "獲得固定護甲防禦值"
+    "desc": "+1 護甲 → +5 護甲"
   },
   {
     "id": "p_area",
     "slot": "potion",
-    "name_zh": "範圍藥水",
+    "name_zh": "廣域藥水",
     "name_en": "Area Potion",
     "name_es": "Poción de área",
     "icon": "505",
-    "desc": "技能作用範圍提升 (+% Area)"
+    "desc": "範圍 +18%（技能效果、光環）→ 範圍 +40%（技能效果、光環）"
   },
   {
     "id": "p_pickup",
@@ -765,25 +765,25 @@
     "name_en": "Gathering Potion",
     "name_es": "Poción de recolección",
     "icon": "545",
-    "desc": "物品拾取半徑增加 (+ m Pickup)"
+    "desc": "拾取範圍 +1 公尺 → 拾取範圍 +5 公尺"
   },
   {
     "id": "p_greed",
     "slot": "potion",
-    "name_zh": "貪婪藥水",
+    "name_zh": "貪欲藥水",
     "name_en": "Potion of Greed",
     "name_es": "Poción de la avaricia",
     "icon": "546",
-    "desc": "金幣獲得量提升 (+% Zeny)"
+    "desc": "+10% Zeny → +20% Zeny"
   },
   {
     "id": "p_discovery",
     "slot": "potion",
-    "name_zh": "尋寶藥水",
+    "name_zh": "貪欲藥水",
     "name_en": "Potion of Discovery",
     "name_es": "Poción de descubrimiento",
     "icon": "501",
-    "desc": "尋寶率 / 稀有掉落提升 (+% Discovery)"
+    "desc": "+10% 尋寶率 → +20% 尋寶率"
   },
   {
     "id": "p_speed",
@@ -792,7 +792,7 @@
     "name_en": "Speed Potion",
     "name_es": "Poción de velocidad",
     "icon": "12016",
-    "desc": "角色移動速度提升 (+% Move Speed)"
+    "desc": "+10% 移動速度 → +20% 移動速度"
   },
   {
     "id": "p_cast",
@@ -801,7 +801,7 @@
     "name_en": "Casting Potion",
     "name_es": "Poción de casteo",
     "icon": "547",
-    "desc": "技能詠唱速度縮減 (+% Cast Haste)"
+    "desc": "+6 詠唱速度 → +15 詠唱速度"
   },
   {
     "id": "p_reach",
@@ -810,7 +810,7 @@
     "name_en": "Reach Potion",
     "name_es": "Poción de alcance",
     "icon": "503",
-    "desc": "技能投射與攻擊距離提升 (+% Reach)"
+    "desc": "近戰距離 +10%（近戰普攻、近戰技能）→ 近戰距離 +20%（近戰普攻、近戰技能），只限近戰流派"
   },
   {
     "id": "p_dmg",
@@ -819,97 +819,97 @@
     "name_en": "Damage Potion",
     "name_es": "Poción de daño",
     "icon": "657",
-    "desc": "所有技能與普通傷害提升 (+% Damage)"
+    "desc": "+18% 傷害 → +40% 傷害"
   },
   {
     "id": "e_crit",
     "slot": "elixir",
-    "name_zh": "爆擊秘藥",
+    "name_zh": "暴擊靈藥",
     "name_en": "Critical Elixir",
     "name_es": "Elixir de crítico",
     "icon": "645",
-    "desc": "爆擊機率提升 (+% Critical Chance)"
+    "desc": "+1% 暴擊 → +5% 暴擊"
   },
   {
     "id": "e_dmg",
     "slot": "elixir",
-    "name_zh": "傷害秘藥",
+    "name_zh": "傷害靈藥",
     "name_en": "Damage Elixir",
     "name_es": "Elixir de daño",
     "icon": "7308",
-    "desc": "所有傷害提升 (+% Damage)"
+    "desc": "+10% 傷害 → +20% 傷害"
   },
   {
     "id": "e_hp",
     "slot": "elixir",
-    "name_zh": "生命秘藥",
+    "name_zh": "生命靈藥",
     "name_en": "Life Elixir",
     "name_es": "Elixir de vida",
     "icon": "607",
-    "desc": "直接增加最大生命值 (+ HP)"
+    "desc": "+15 最大 HP → +30 最大 HP"
   },
   {
     "id": "e_critdmg",
     "slot": "elixir",
-    "name_zh": "爆擊傷害秘藥",
+    "name_zh": "暴擊傷害藥劑",
     "name_en": "Critical Damage Elixir",
     "name_es": "Elixir de daño crítico",
     "icon": "522",
-    "desc": "爆擊傷害倍率提升 (+% Crit Damage)"
+    "desc": "+18% 暴擊傷害 → +40% 暴擊傷害"
   },
   {
     "id": "e_surprise",
     "slot": "elixir",
-    "name_zh": "驚奇秘藥",
+    "name_zh": "驚奇靈藥",
     "name_en": "Elixir of Surprise",
     "name_es": "Elixir de sorpresa",
     "icon": "12259",
-    "desc": "尋寶率 / 發現率提升 (+% Discovery)"
+    "desc": "+10% 尋寶率 → +20% 尋寶率"
   },
   {
     "id": "e_dot",
     "slot": "elixir",
-    "name_zh": "持續傷害秘藥",
+    "name_zh": "持續傷害藥劑",
     "name_en": "Damage over Time Elixir",
     "name_es": "Elixir de daño en el tiempo",
     "icon": "506",
-    "desc": "中毒、燃燒與流血傷害提升 (+% DoT)"
+    "desc": "中毒、燃燒與出血傷害 +10% → +20%，僅在已造成中毒、燃燒或出血後"
   },
   {
     "id": "e_dodge",
     "slot": "elixir",
-    "name_zh": "迴避秘藥",
+    "name_zh": "Flee（閃避）秘藥",
     "name_en": "Flee Elixir",
     "name_es": "Elixir de Flee",
     "icon": "525",
-    "desc": "迴避率提升 (+% Flee)"
+    "desc": "+1% Flee → +5% Flee"
   },
   {
     "id": "e_cast",
     "slot": "elixir",
-    "name_zh": "詠唱秘藥",
+    "name_zh": "詠唱靈藥",
     "name_en": "Casting Elixir",
     "name_es": "Elixir de casteo",
     "icon": "12299",
-    "desc": "技能詠唱速度縮減 (+% Cast Haste)"
+    "desc": "+6 詠唱速度 → +15 詠唱速度"
   },
   {
     "id": "e_area",
     "slot": "elixir",
-    "name_zh": "範圍秘藥",
+    "name_zh": "廣域靈藥",
     "name_en": "Area Elixir",
     "name_es": "Elixir de área",
     "icon": "12114",
-    "desc": "技能範圍提升 (+% Area)"
+    "desc": "範圍 +10% → 範圍 +20%"
   },
   {
     "id": "e_armor",
     "slot": "elixir",
-    "name_zh": "護甲秘藥",
+    "name_zh": "護甲靈藥",
     "name_en": "Armor Elixir",
     "name_es": "Elixir de armadura",
     "icon": "526",
-    "desc": "受到的所有傷害減免 (-% Damage Taken)"
+    "desc": "-1% 承受傷害 → -5% 承受傷害"
   },
   {
     "id": "b_dmg",
@@ -918,7 +918,7 @@
     "name_en": "Blessing of Damage",
     "name_es": "Bendición de daño",
     "icon": "12215",
-    "desc": "全傷害大幅提升 (+% Damage)"
+    "desc": "+18% 傷害 → +40% 傷害"
   },
   {
     "id": "b_regen",
@@ -927,7 +927,7 @@
     "name_en": "Blessing of Regeneration",
     "name_es": "Bendición de regeneración",
     "icon": "12303",
-    "desc": "每 5 秒依最大生命百分比回血 (+% Max HP / 5s)"
+    "desc": "每 5 秒 +1% 最大 HP → 每 5 秒 +5% 最大 HP"
   },
   {
     "id": "b_cd",
@@ -936,7 +936,7 @@
     "name_en": "Blessing of Cooldown",
     "name_es": "Bendición de enfriamiento",
     "icon": "12220",
-    "desc": "技能冷卻大幅縮減 (+% Cooldown Haste)"
+    "desc": "急速 +4 → 急速 +10"
   },
   {
     "id": "b_lifesteal",
@@ -945,25 +945,25 @@
     "name_en": "Vampiric Blessing",
     "name_es": "Bendición vampírica",
     "icon": "12279",
-    "desc": "攻擊吸血機率與回復 (+% Lifesteal)"
+    "desc": "+0.1% 吸血 → +0.5% 吸血"
   },
   {
     "id": "b_double",
     "slot": "blessing",
-    "name_zh": "雙重詠唱祝福",
+    "name_zh": "雙重施放祝福",
     "name_en": "Blessing of Double Cast",
     "name_es": "Bendición de doble casteo",
     "icon": "12219",
-    "desc": "技能雙重詠唱機率 (+% Double Cast)"
+    "desc": "+1% 雙重施放機率 → +5% 雙重施放機率"
   },
   {
     "id": "b_plenty",
     "slot": "blessing",
-    "name_zh": "豐饒祝福",
+    "name_zh": "豐收祝福",
     "name_en": "Blessing of Plenty",
     "name_es": "Bendición de la abundancia",
     "icon": "12315",
-    "desc": "金幣獲得量與尋寶率雙重提升 (+% Zeny & Discovery)"
+    "desc": "+10% Zeny 與 +10% 尋寶率 → +20% Zeny 與 +20% 尋寶率"
   },
   {
     "id": "b_cast",
@@ -972,7 +972,7 @@
     "name_en": "Blessing of Casting",
     "name_es": "Bendición de casteo",
     "icon": "717",
-    "desc": "詠唱速度大幅加快 (+% Cast Haste)"
+    "desc": "+4 詠唱速度 → +10 詠唱速度"
   },
   {
     "id": "b_area",
@@ -981,7 +981,7 @@
     "name_en": "Blessing of Area",
     "name_es": "Bendición de área",
     "icon": "715",
-    "desc": "技能範圍大幅擴大 (+% Area)"
+    "desc": "範圍 +10%（技能效果、光環）→ 範圍 +20%（技能效果、光環）"
   },
   {
     "id": "b_reach",
@@ -990,16 +990,16 @@
     "name_en": "Blessing of Reach",
     "name_es": "Bendición de alcance",
     "icon": "686",
-    "desc": "攻擊射程大幅增加 (+% Reach)"
+    "desc": "近戰距離 +10%（近戰普攻、近戰技能）→ 近戰距離 +20%（近戰普攻、近戰技能），只限近戰流派"
   },
   {
     "id": "b_wisdom",
     "slot": "blessing",
-    "name_zh": "智慧祝福",
+    "name_zh": "睿智祝福",
     "name_en": "Blessing of Wisdom",
     "name_es": "Bendición de la sabiduría",
     "icon": "7433",
-    "desc": "擊殺怪物獲得經驗值提升 (+% EXP)"
+    "desc": "+10% EXP → +20% EXP"
   },
   {
     "id": "g_avarice",
