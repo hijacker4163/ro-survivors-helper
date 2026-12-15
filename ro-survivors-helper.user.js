@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.35
+// @version      2.0.18.36
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11315,7 +11315,7 @@
           background: transparent; color: var(--ro-ink);
           border: 0; border-radius: 0; box-shadow: none;
           font: 16px/1.4 system-ui, "Microsoft JhengHei", "PingFang TC", sans-serif;
-          backdrop-filter: none; transition: none; overflow: visible;
+          backdrop-filter: none; transition: none; overflow-y: auto; overflow-x: hidden;
         }
         #ro-helper-panel *, #ro-helper-panel *::before, #ro-helper-panel *::after { box-sizing: border-box; }
         #ro-helper-header {
