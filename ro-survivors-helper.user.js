@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.58
+// @version      2.0.18.59
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -2000,6 +2000,7 @@
     autoUpgradeMoney: 100000,
     autoUpgradeTarget: 10,
     autoPickTimeoutMin: 0,
+    autoReloginStuckMin: 0,
     autoSellKeepEnabled: true,
     autoSellProtectRefined: true,
     autoSellProtectCarded: true,
@@ -4517,6 +4518,7 @@
 
 
   document.addEventListener('input', e => {
+    if (e.target.id === 'ro-relogin-stuck') { config.autoReloginStuckMin = Number(e.target.value) || 0; saveConfig(); }
     if (e.target.id === 'ro-pick-timeout') {
       config.autoPickTimeoutMin = Number(e.target.value) || 0;
       saveConfig();
@@ -4662,6 +4664,20 @@
     const btn = [...document.querySelectorAll('button')].find(e => /精煉一次/.test(e.innerText||'') && !e.disabled);
     if (btn) { btn.click(); upgradeDoneThisLobby = true; return true; }
     upgradeDoneThisLobby = true;
+    return false;
+  }
+
+
+  let lobbyStuckSince = 0;
+  function checkReloginStuck(state) {
+    if (!config.enabled || !(config.autoReloginStuckMin > 0)) { lobbyStuckSince = 0; return false; }
+    if (state !== 'LOBBY') { lobbyStuckSince = 0; return false; }
+    if (!lobbyStuckSince) lobbyStuckSince = Date.now();
+    if (Date.now() - lobbyStuckSince > config.autoReloginStuckMin * 60000) {
+      lobbyStuckSince = 0;
+      location.reload();
+      return true;
+    }
     return false;
   }
 
@@ -9051,6 +9067,7 @@
 
     switch (state) {
       case 'LOBBY_PICKER':
+        if (checkReloginStuck(state)) return;
         if (checkLobbyIdleTimeout()) return;
         handleLobbyPicker();
         break;
@@ -10484,6 +10501,7 @@
         </div>
 
         <div class="ro-diff-footer">
+          <label style="display:block">自動開始若卡住 <input type="number" id="ro-relogin-stuck" value="${config.autoReloginStuckMin||0}" min="0" style="width:60px"> 分鐘，重新登入（0=關閉）</label>
           <label style="display:block">超過 <input type="number" id="ro-pick-timeout" value="${config.autoPickTimeoutMin||0}" min="0" style="width:60px"> 分鐘以後，變自動選卡（選最高分）（0=關閉）</label>
           <button class="ro-diff-btn-save" id="ro-diff-save-btn">💾 ${isEn ? 'Save & Close' : '儲存並關閉'}</button>
         </div>
