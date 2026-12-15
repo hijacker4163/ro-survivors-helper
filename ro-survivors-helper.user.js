@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.41
+// @version      2.0.18.42
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1995,6 +1995,10 @@
     autoSellQualities: [],
     autoSellKeepStats: [],
     autoSellKeepNames: '',
+    autoUpgradeEnabled: false,
+    autoUpgradeCount: 200,
+    autoUpgradeMoney: 100000,
+    autoUpgradeTarget: 10,
     autoSellTier: 0,
     autoEnterMap: true,       // 自動進入怪獸地圖
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
@@ -4381,6 +4385,10 @@
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
     config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
     config.autoSellKeepNames = panel.querySelector('#ro-sale-keep-names')?.value || '';
+    config.autoUpgradeEnabled = panel.querySelector('#ro-upgrade-on')?.checked || false;
+    config.autoUpgradeCount = Number(panel.querySelector('#ro-upgrade-count')?.value) || 200;
+    config.autoUpgradeMoney = Number(panel.querySelector('#ro-upgrade-money')?.value) || 100000;
+    config.autoUpgradeTarget = Number(panel.querySelector('#ro-upgrade-target')?.value) || 10;
     saveConfig();
     if (sale.phase === 'sent') return; // Keep verifying an already submitted transaction.
     if (['opening', 'scan', 'confirm'].includes(sale.phase)) {
@@ -11995,6 +12003,12 @@
           <label>保留裝備名稱關鍵字（逗號分隔）<input type="text" id="ro-sale-keep-names" value="${(config.autoSellKeepNames||'').replace(/"/g,'&quot;')}" style="width:100%"></label>
           <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
+          <div style="margin-top:8px;border-top:1px solid #cbd5e1;padding-top:8px">
+            <label><input type="checkbox" id="ro-upgrade-on" ${config.autoUpgradeEnabled ? 'checked' : ''}> 自動升級裝備（未穿戴、無插卡、符合保留條件）</label>
+            <label style="display:block">背包裝備超過 <input type="number" id="ro-upgrade-count" value="${config.autoUpgradeCount||200}" style="width:80px"> 件</label>
+            <label style="display:block">卡普拉點數超過 <input type="number" id="ro-upgrade-money" value="${config.autoUpgradeMoney||100000}" style="width:110px"></label>
+            <label style="display:block">升級到 +<input type="number" id="ro-upgrade-target" value="${config.autoUpgradeTarget||10}" min="1" max="20" style="width:60px">（材料不足自動購買）</label>
+          </div>
         </div>` : ''}
 
         ${IS_HANS_SERVER ? `
