@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.30
+// @version      2.0.18.31
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4390,6 +4390,41 @@
     sale = { phase: 'ready' };
     showSaleStatus(config.autoSellEnabled ? '自動賣裝已開啟' : '自動賣裝已關閉');
   }
+
+
+  const KEEP_EQUIP_CATALOG = {
+    '武器': ['虎爪拳套','月夜的鋼鐵拳套','賀勒拳套','精製風靈拳套','廚刀','破甲短錐','華麗短劍','除靈短劍','無影之牙','金幣短劍','月光短劍','烈陽之劍','石中劍','魔刀 吞神','聖劍 渾沌','龍牙劍','秘刀 十六夜月','風靈拳刃','精製血拳刃','魔力之矛','邪靈之矛','血腥戰斧','希爾之斧','靈魂之杖','大巫師之杖','催眠師的魔杖','里奇的骷髏魔杖','水晶魔杖','驅魔聖杖','魔法師的魔杖','黑暗之杖','前章之書','死神的名簿','孫子兵法','亞伯雷弓','角弓','露娜弓','雙發神弓','曼陀林','熱情的吉他','大提琴','細刃鞭子','毒鞭 薔薇','荒野的無法者','操作桿來福槍','羅林史頓霰彈槍','風魔飛鏢之暴雪'],
+    '盾牌': ['鐵盾','圓盾','鋼盾','鏡盾','謊言紀錄本','聖耀之盾','大天使之盾','強硬鋼盾','驅魔寶典','暗影之盾','歲月痕跡圓盾','帝國黃金盾'],
+    '頭部（上）': ['婚禮頭紗','首領冠冕','小丑帽','太陽神頭盔','礦坑安全帽','魔術師帽','人面獅身帽','派對帽','艾斯恩魔女假面','骨頭頭盔','巴基力頭具','天使羽翼','龍的骷髏','黑暗巴西里昂冠'],
+    '頭部（中）': ['太陽眼鏡','眼鏡','獨眼龍眼罩','時髦眼罩','笑臉面具','舞會面具','精靈耳','歌劇之魂','惡魔翅膀耳飾','鐘怪假面','黑色眼罩','3D眼鏡'],
+    '頭部（下）': ['口罩','花瓣','手帕','菸斗','鬍鬚','愛心','鐵面具','醫療用口罩','冰淇淋','糖果短棒','雪花','餅乾','麵包','肉乾'],
+    '護甲': ['襯衫','皮夾克','鏈甲','大衣','絲綢長袍','騎士鎧甲','小丑服','天使的庇護','華麗戰甲','精靈鎧甲','暗影之鎧','光之鎧','惡魔之鎧','帝國黃金甲','巴基力鎧甲'],
+    '披肩': ['斗篷','披風','肩甲','披肩','天使斗篷','龍鱗披肩','光之披肩','暗之披肩','惡魔之披肩','帝國黃金披肩','巴基力披肩'],
+    '鞋子': ['涼鞋','靴子','高筒靴','皮靴','戰靴','精靈靴','光之靴','暗之靴','惡魔之靴','帝國黃金靴','巴基力靴'],
+    '飾品': ['力量戒指','智力耳環','項鍊','手套','敏捷別針','鑽石戒指','智慧手套','神射手套','新娘婚戒','辟邪香包','驅魔香包','月光戒指','摩菲斯戒指','國王戒指','神明戒指','下級精靈的戒指','死亡之扣環','鈽鐳耳環','自爆器']
+  };
+
+
+  document.addEventListener('input', e => {
+    if (!['ro-keep-slot','ro-keep-tier','ro-keep-search'].includes(e.target.id)) return;
+    const slot = document.getElementById('ro-keep-slot')?.value;
+    const q = (document.getElementById('ro-keep-search')?.value || '').trim();
+    const list = document.getElementById('ro-keep-list');
+    if (!list || !slot) return;
+    const names = (KEEP_EQUIP_CATALOG[slot] || []).filter(n => !q || n.includes(q));
+    const kept = (config.autoSellKeepNames || '').split(/[,，]/).map(x=>x.trim());
+    list.innerHTML = names.map(n => `<label style="display:block"><input type="checkbox" data-keep-name="${n}" ${kept.includes(n)?'checked':''}> ${n}</label>`).join('') || '<div>無符合裝備</div>';
+  });
+  document.addEventListener('change', e => {
+    if (!e.target.matches('[data-keep-name]')) return;
+    const name = e.target.dataset.keepName;
+    let kept = (config.autoSellKeepNames || '').split(/[,，]/).map(x=>x.trim()).filter(Boolean);
+    kept = e.target.checked ? [...new Set([...kept, name])] : kept.filter(x=>x!==name);
+    config.autoSellKeepNames = kept.join(',');
+    const input = document.getElementById('ro-sale-keep-names');
+    if (input) input.value = config.autoSellKeepNames;
+    saveConfig();
+  });
 
   function saleItem(cell, allowed) {
     const match = /^item-cell shop-cell(?: q([0-4]))?(?: picked)?$/.exec(cell.className);
@@ -11879,6 +11914,11 @@
             </select>
           </label>
           <div>保留數值（複選，帶此屬性不賣）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st => `<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st) ? 'checked' : ''}>${st}</label>`).join(' ')}</div>
+          <div>保留裝備：先選部位，再選 Tier 與數值，可搜尋勾選</div>
+          <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${Object.keys(KEEP_EQUIP_CATALOG).map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
+          <select id="ro-keep-tier" style="background:#132337;color:white;padding:4px"><option value="">全部 Tier</option>${Array.from({length:11},(_,i)=>`<option value="T${i+1}">T${i+1}</option>`).join('')}</select>
+          <input type="text" id="ro-keep-search" placeholder="搜尋裝備名稱" style="width:100%">
+          <div id="ro-keep-list" style="max-height:160px;overflow:auto"></div>
           <label>保留裝備名稱關鍵字（逗號分隔）<input type="text" id="ro-sale-keep-names" value="${(config.autoSellKeepNames||'').replace(/"/g,'&quot;')}" style="width:100%"></label>
           <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
