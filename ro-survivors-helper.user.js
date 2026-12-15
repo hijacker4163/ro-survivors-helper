@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.27
+// @version      2.0.18.28
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1008,7 +1008,7 @@
     "name_en": "Deity of Avarice",
     "name_es": "Deity de la avaricia",
     "icon": "2630",
-    "desc": "獲得巨額金幣提升 (+% Zeny)"
+    "desc": "Zeny +10%、尋寶率 +10%"
   },
   {
     "id": "g_war",
