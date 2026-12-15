@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.28
+// @version      2.0.18.29
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1008,7 +1008,7 @@
     "name_en": "Deity of Avarice",
     "name_es": "Deity de la avaricia",
     "icon": "2630",
-    "desc": "Zeny +10%、尋寶率 +10%"
+    "desc": "+10% Zeny、+10% 尋寶率 → +20% Zeny、+20% 尋寶率"
   },
   {
     "id": "g_war",
@@ -1017,7 +1017,7 @@
     "name_en": "Deity of War",
     "name_es": "Deity de la guerra",
     "icon": "1530",
-    "desc": "大幅提升全傷害與爆擊率 (+% Dmg & Crit)"
+    "desc": "+10% 傷害、+3% 暴擊 → +20% 傷害、+5% 暴擊"
   },
   {
     "id": "g_executioner",
@@ -1026,7 +1026,7 @@
     "name_en": "Deity of the Executioner",
     "name_es": "Deity del verdugo",
     "icon": "1413",
-    "desc": "爆擊率與爆擊傷害雙重強化 (+% Crit & Crit Dmg)"
+    "desc": "+3% 暴擊、+10% 暴擊傷害 → +5% 暴擊、+20% 暴擊傷害"
   },
   {
     "id": "g_might",
@@ -1035,7 +1035,7 @@
     "name_en": "Deity of Might",
     "name_es": "Deity de la fuerza",
     "icon": "2629",
-    "desc": "增加力量 (STR) 與物理傷害 (+ STR & Dmg)"
+    "desc": "+3 STR、+10% 傷害 → +5 STR、+20% 傷害"
   },
   {
     "id": "g_thought",
@@ -1044,7 +1044,7 @@
     "name_en": "Deity of Thought",
     "name_es": "Deity del pensamiento",
     "icon": "6599",
-    "desc": "增加智力 (INT) 與魔法/治療傷害 (+ INT & Dmg)"
+    "desc": "+3 INT、+10% 傷害 → +5 INT、+20% 傷害"
   },
   {
     "id": "g_memory",
@@ -1053,7 +1053,7 @@
     "name_en": "Deity of Memory",
     "name_es": "Deity de la memoria",
     "icon": "6600",
-    "desc": "增加靈巧 (DEX) 與加速詠唱 (+ DEX & Cast)"
+    "desc": "+3 DEX、+3 詠唱速度 → +5 DEX、+5 詠唱速度"
   },
   {
     "id": "g_bulwark",
@@ -1062,7 +1062,7 @@
     "name_en": "Deity of the Bulwark",
     "name_es": "Deity del baluarte",
     "icon": "2357",
-    "desc": "大幅提升護甲與最大生命 (+ Armor & HP%)"
+    "desc": "+3 護甲、+10% 最大 HP → +5 護甲、+20% 最大 HP"
   },
   {
     "id": "g_wind",
@@ -1071,7 +1071,7 @@
     "name_en": "Deity of the Wind",
     "name_es": "Deity del viento",
     "icon": "2410",
-    "desc": "提升移動速度與迴避率 (+ Speed & Flee)"
+    "desc": "+10% 速度、+3% Flee → +20% 速度、+5% Flee"
   },
   {
     "id": "g_life",
@@ -1080,7 +1080,7 @@
     "name_en": "Deity of Life",
     "name_es": "Deity de la vida",
     "icon": "2353",
-    "desc": "生命持續回復與最大生命提升 (+ Regen & HP%)"
+    "desc": "每 5 秒 +5 HP、+10% 最大 HP → 每 5 秒 +10 HP、+20% 最大 HP"
   },
   {
     "id": "g_wisdom",
@@ -1089,7 +1089,7 @@
     "name_en": "Deity of Wisdom",
     "name_es": "Deity de la sabiduría",
     "icon": "7019",
-    "desc": "全域經驗值大幅加成 (+% EXP)"
+    "desc": "+10% EXP、+10% 尋寶率 → +20% EXP、+20% 尋寶率"
   },
   {
     "id": "g_binding",
@@ -1098,7 +1098,7 @@
     "name_en": "Deity of Binding",
     "name_es": "Deity de la atadura",
     "icon": "7058",
-    "desc": "大幅擴大技能範圍與全傷害 (+ Area & Dmg)"
+    "desc": "範圍 +10%、+10% 傷害 → 範圍 +20%、+20% 傷害"
   },
   {
     "id": "g_trickery",
@@ -1107,7 +1107,7 @@
     "name_en": "Deity of Trickery",
     "name_es": "Deity del engaño",
     "icon": "1262",
-    "desc": "大幅增加迴避率與爆擊率 (+ Flee & Crit)"
+    "desc": "+3% Flee、+3% 暴擊 → +5% Flee、+5% 暴擊"
   },
   {
     "id": "g_torment",
@@ -1116,7 +1116,7 @@
     "name_en": "Deity of Torment",
     "name_es": "Deity del tormento",
     "icon": "2678",
-    "desc": "中毒/燃燒/流血持續傷害與全傷害提升 (+ DoT & Dmg)"
+    "desc": "中毒、燃燒與出血傷害 +10%、+10% 傷害 → 中毒、燃燒與出血傷害 +20%、+20% 傷害"
   },
   {
     "id": "d_str",
