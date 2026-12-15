@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.44
+// @version      2.0.18.45
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -12035,7 +12035,7 @@
             <label style="display:block">背包裝備超過 <input type="number" id="ro-upgrade-count" value="${config.autoUpgradeCount||200}" style="width:80px"> 件</label>
             <label style="display:block">卡普拉點數超過 <input type="number" id="ro-upgrade-money" value="${config.autoUpgradeMoney||100000}" style="width:110px"></label>
             <label style="display:block">升級到 +<input type="number" id="ro-upgrade-target" value="${config.autoUpgradeTarget||10}" min="1" max="20" style="width:60px">（材料不足自動購買）</label>
-            <label style="display:block">超過 <input type="number" id="ro-pick-timeout" value="${config.autoPickTimeoutMin||0}" min="0" style="width:60px"> 分鐘沒選卡自動選最高分（0=關閉）</label>
+            <label style="display:block">超過 <input type="number" id="ro-pick-timeout" value="${config.autoPickTimeoutMin||0}" min="0" style="width:60px"> 分鐘以後，變自動選卡（選最高分）（0=關閉）</label>
           </div>
         </div>` : ''}
 
