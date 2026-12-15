@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.31
+// @version      2.0.18.32
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11918,7 +11918,7 @@
           <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${Object.keys(KEEP_EQUIP_CATALOG).map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
           <select id="ro-keep-tier" style="background:#132337;color:white;padding:4px"><option value="">全部 Tier</option>${Array.from({length:11},(_,i)=>`<option value="T${i+1}">T${i+1}</option>`).join('')}</select>
           <input type="text" id="ro-keep-search" placeholder="搜尋裝備名稱" style="width:100%">
-          <div id="ro-keep-list" style="max-height:160px;overflow:auto"></div>
+          <div id="ro-keep-list" style="max-height:160px;overflow:auto">${KEEP_EQUIP_CATALOG['武器'].map(n=>`<label style="display:block"><input type="checkbox" data-keep-name="${n}" ${(config.autoSellKeepNames||'').split(/[,，]/).map(x=>x.trim()).includes(n)?'checked':''}> ${n}</label>`).join('')}</div>
           <label>保留裝備名稱關鍵字（逗號分隔）<input type="text" id="ro-sale-keep-names" value="${(config.autoSellKeepNames||'').replace(/"/g,'&quot;')}" style="width:100%"></label>
           <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
