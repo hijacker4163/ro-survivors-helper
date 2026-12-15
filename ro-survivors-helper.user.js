@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.22
+// @version      2.0.18.23
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -6766,68 +6766,7 @@
 
       const isItemTypePicker = isItemPickerModal(cards) || cards.some(c => isItemCard(c));
 
-      // ==========================================
-      // 【步驟 1】：優先專注行為 (Focus Action) ➔ 情境 5
-      // 規則：只要出現優先的技能就先專注它！(Focus ×3 出現率)
-      // 支援關卡道具與職業技能專注
-      // ==========================================
-      if (isItemTypePicker) {
-        const curFocusItems = config.itemSettings?.focus || [];
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
-          if (isItemFocusTarget(card, curFocusItems)) {
-            const focusBtn = findFocusButton(card, pickedActionAttempts);
-            if (focusBtn && !focusBtn.disabled && !focusBtn.classList.contains('disabled')) {
-              const actId = focusBtn.getAttribute('data-act') || `f_item_${i}`;
-              const actKey = `${actId}_${cardName}`;
-              pickedActionAttempts.add(actKey);
-              config.stats.focusedItems = (config.stats.focusedItems || 0) + 1;
-              saveConfig();
-              updateUIStats();
-              updateStatus(`⭐ 執行道具專注: [${cardName}] (Focus ×3 出現率)`);
-              console.log(`[RO Controller] 觸發道具專注特權 (Focus): [${cardName}]`);
-              currentPickActions.push(`⭐ 專注道具: [${cardName}]`);
-              cardPickerOpenedAt = performance.now();
-              triggerActionButton(focusBtn);
-              setTimeout(() => {
-                executeCardPick(false);
-              }, 820);
-              return;
-            }
-          }
-        }
-      } else {
-        // 職業技能：只要出現【優先】技能且尚未專注，立刻點擊 Focus (情境 5)
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          const cardName = card.querySelector('.pk-name')?.textContent?.trim() || `#${i + 1}`;
-          const idInfo = getCardSkillIdentity(card);
-
-          if (isCardFocusTarget(card, curFocusList, curBanishList)) {
-            const focusBtn = findFocusButton(card, pickedActionAttempts);
-            if (focusBtn && !focusBtn.disabled && !focusBtn.classList.contains('disabled')) {
-              const actId = focusBtn.getAttribute('data-act') || `f_${i}`;
-              const actKey = `${actId}_${cardName}`;
-              pickedActionAttempts.add(actKey);
-              config.stats.focusedSkills = (config.stats.focusedSkills || 0) + 1;
-              saveConfig();
-              updateUIStats();
-              const cloneTag = idInfo.isColdClone ? ` (克隆自 ${idInfo.originalSkill})` : '';
-              updateStatus(`⭐ 執行技能專注: [${cardName}]${cloneTag} (Focus ×3 出現率)`);
-              console.log(`[RO Controller] 觸發技能專注特權 (Focus): [${cardName}]${cloneTag}`);
-              currentPickActions.push(`⭐ 優先專注: [${cardName}]${cloneTag}`);
-              cardPickerOpenedAt = performance.now();
-              triggerActionButton(focusBtn);
-              setTimeout(() => {
-                executeCardPick(false);
-              }, 820);
-              return;
-            }
-          }
-        }
-      }
-
+      // 優先道具已出現就直接選，不專注不重抽；專注只留道具
       // ==========================================
       // 【步驟 2】：三不選全刷 (Reroll All) ➔ 情境 1 & 6
       // 規則：如果技能出現三個不選的技能，則進行重刷全部，不再進行單刷
