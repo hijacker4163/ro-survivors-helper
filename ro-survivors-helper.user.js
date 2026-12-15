@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.52
+// @version      2.0.18.53
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4507,6 +4507,14 @@
     if (rect.bottom > window.innerHeight) panel.style.top = Math.max(0, window.innerHeight - panel.offsetHeight - 12) + 'px';
     if (rect.left < 0) panel.style.left = '12px';
     if (rect.top < 0) panel.style.top = '12px';
+  });
+
+
+  document.addEventListener('input', e => {
+    if (e.target.id === 'ro-pick-timeout') {
+      config.autoPickTimeoutMin = Number(e.target.value) || 0;
+      saveConfig();
+    }
   });
 
   function saleItem(cell, allowed) {
