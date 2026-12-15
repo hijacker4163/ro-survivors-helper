@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.51
+// @version      2.0.18.52
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4621,8 +4621,13 @@
 
 
   let upgradePhase = 'idle';
+  let upgradeDoneThisLobby = false;
   function upgradeTick() {
-    if (!config.autoUpgradeEnabled || !config.enabled) return false;
+    if (!config.autoUpgradeEnabled || !config.enabled || upgradeDoneThisLobby) return false;
+    const bagText = document.body.innerText || '';
+    const bagMatch = bagText.match(/(\d+)\s*\/\s*250/);
+    const bagCount = bagMatch ? Number(bagMatch[1]) : 0;
+    if (bagCount <= (config.autoUpgradeCount || 200)) return false;
     const prompt = document.getElementById('lobby-prompt');
     const visible = el => el && el.offsetParent !== null;
     // Open blacksmith when prompt shows
@@ -4639,8 +4644,9 @@
     const row = rows.find(e => { const m=(e.innerText||'').match(/\+(\d+)/); return m && Number(m[1]) < target && !/穿戴/.test(e.innerText); });
     if (row) { row.click(); }
     const btn = [...document.querySelectorAll('button')].find(e => /精煉一次/.test(e.innerText||'') && !e.disabled);
-    if (btn) { btn.click(); return true; }
-    return true;
+    if (btn) { btn.click(); upgradeDoneThisLobby = true; return true; }
+    upgradeDoneThisLobby = true;
+    return false;
   }
 
   function merchantTick() {
@@ -9050,8 +9056,7 @@
             (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
-            // 自動升級暫時關閉隔離
-            // if (sale.phase === 'done' && upgradeTick()) return;
+            if (sale.phase === 'done' && upgradeTick()) return;
           } catch (error) {
             console.warn('[RO Controller] merchant', error);
             skipMerchantSale('商店畫面異常，請檢查交易紀錄');
