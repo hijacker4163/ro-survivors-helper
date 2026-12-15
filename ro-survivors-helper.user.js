@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.36
+// @version      2.0.18.37
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4393,16 +4393,78 @@
 
 
   const KEEP_EQUIP_CATALOG = {
-    '武器': ['虎爪拳套','月夜的鋼鐵拳套','賀勒拳套','精製風靈拳套','廚刀','破甲短錐','華麗短劍','除靈短劍','無影之牙','金幣短劍','月光短劍','烈陽之劍','石中劍','魔刀 吞神','聖劍 渾沌','龍牙劍','秘刀 十六夜月','風靈拳刃','精製血拳刃','魔力之矛','邪靈之矛','血腥戰斧','希爾之斧','靈魂之杖','大巫師之杖','催眠師的魔杖','里奇的骷髏魔杖','水晶魔杖','驅魔聖杖','魔法師的魔杖','黑暗之杖','前章之書','死神的名簿','孫子兵法','亞伯雷弓','角弓','露娜弓','雙發神弓','曼陀林','熱情的吉他','大提琴','細刃鞭子','毒鞭 薔薇','荒野的無法者','操作桿來福槍','羅林史頓霰彈槍','風魔飛鏢之暴雪'],
-    '盾牌': ['鐵盾','圓盾','鋼盾','鏡盾','謊言紀錄本','聖耀之盾','大天使之盾','強硬鋼盾','驅魔寶典','暗影之盾','歲月痕跡圓盾','帝國黃金盾'],
-    '頭部（上）': ['婚禮頭紗','首領冠冕','小丑帽','太陽神頭盔','礦坑安全帽','魔術師帽','人面獅身帽','派對帽','艾斯恩魔女假面','骨頭頭盔','巴基力頭具','天使羽翼','龍的骷髏','黑暗巴西里昂冠'],
-    '頭部（中）': ['太陽眼鏡','眼鏡','獨眼龍眼罩','時髦眼罩','笑臉面具','舞會面具','精靈耳','歌劇之魂','惡魔翅膀耳飾','鐘怪假面','黑色眼罩','3D眼鏡'],
-    '頭部（下）': ['口罩','花瓣','手帕','菸斗','鬍鬚','愛心','鐵面具','醫療用口罩','冰淇淋','糖果短棒','雪花','餅乾','麵包','肉乾'],
-    '護甲': ['襯衫','皮夾克','鏈甲','大衣','絲綢長袍','騎士鎧甲','小丑服','天使的庇護','華麗戰甲','精靈鎧甲','暗影之鎧','光之鎧','惡魔之鎧','帝國黃金甲','巴基力鎧甲'],
-    '披肩': ['斗篷','披風','肩甲','披肩','天使斗篷','龍鱗披肩','光之披肩','暗之披肩','惡魔之披肩','帝國黃金披肩','巴基力披肩'],
-    '鞋子': ['涼鞋','靴子','高筒靴','皮靴','戰靴','精靈靴','光之靴','暗之靴','惡魔之靴','帝國黃金靴','巴基力靴'],
-    '飾品': ['力量戒指','智力耳環','項鍊','手套','敏捷別針','鑽石戒指','智慧手套','神射手套','新娘婚戒','辟邪香包','驅魔香包','月光戒指','摩菲斯戒指','國王戒指','神明戒指','下級精靈的戒指','死亡之扣環','鈽鐳耳環','自爆器']
-  };
+  "武器": [
+    "TE攻城昇龍拳套|T8 ★+24% 對頭目與不死系傷害 T9 ★+27% T10 ★+30%",
+    "廚刀|★暴擊+8%、Zeny+24%",
+    "華麗短劍|T8 ★中毒+24%、INT+8 T9 ★+27%、INT+9 T10 ★+30%、INT+10",
+    "除靈短劍|T8 ★對頭目+24%、承受-8% T9 ★+27%、-9% T10 ★+30%、-10%",
+    "靈魂之杖|★INT+8、AGI+8",
+    "大巫師之杖|★INT+8、DEX+8",
+    "催眠師的魔杖|T9 ★INT+9、詠唱+9 T10 ★INT+10、詠唱+10",
+    "里奇的骷髏魔杖|T8 ★INT+8、DEX+8 T9 ★INT+9、DEX+9 T10 ★INT+10、DEX+10",
+    "水晶魔杖|T9 ★詠唱+9、INT+9 T10 ★詠唱+10、INT+10",
+    "驅魔聖杖|T9 ★中毒+27%、詠唱+9 T10 ★中毒+30%、詠唱+10",
+    "魔法師的魔杖|T9 ★INT+9、DEX+9 T10 ★INT+10、DEX+10",
+    "黑暗之杖|T9 ★詠唱+9、INT+9 T10 ★詠唱+10、INT+10",
+    "前章之書|T8 ★INT+8、範圍+8% T9 ★INT+9、範圍+9% T10 ★INT+10、範圍+10%",
+    "龍牙劍|★對頭目+30%、暴擊+10%",
+    "魔力之矛|T8 ★對頭目+24%、近戰+16 T9 ★+27%、+18 T10 ★+30%、+20"
+  ],
+  "盾牌": [
+    "強硬鋼盾|T8 ★承受-8% T9 ★-9% T10 ★-10%",
+    "驅魔寶典|T8 ★HP/秒+0.8 T9 ★+0.9 T10 ★+1",
+    "歲月痕跡圓盾|T8 ★AGI+8 T9 ★+9 T10 ★+10",
+    "帝國黃金盾|★承受-10%"
+  ],
+  "頭部（上）": [
+    "首領冠冕|★INT+8、LUK+8",
+    "小丑帽|T8 ★LUK+8 T9 ★+9 T10 ★+10",
+    "太陽神頭盔|T8 ★STR+8 T9 ★+9 T10 ★+10",
+    "礦坑安全帽|T8 ★DEX+8 T9 ★+9 T10 ★+10",
+    "人面獅身帽|T3 ★INT+3、承受-3%、STR+3 T10 ★INT+10、承受-10%、STR+10",
+    "艾斯恩魔女假面|T8 ★對頭目+24% T9 ★+27% T10 ★+30%",
+    "骨頭頭盔|T8 ★HP+40、護甲+3.2 T9 ★HP+45、護甲+3.6 T10 ★HP+50、護甲+4"
+  ],
+  "頭部（中）": [
+    "時髦眼罩|T8 ★HP+40 T9 ★+45 T10 ★+50",
+    "鐘怪假面|T8 ★承受-8% T9 ★-9% T10 ★-10%",
+    "黑色眼罩|T8 ★承受-8% T9 ★-9% T10 ★-10%"
+  ],
+  "頭部（下）": [
+    "醫療用口罩|T8 ★HP+40 T9 ★+45 T10 ★+50",
+    "冰淇淋|T8 ★肉類+40% T9 ★+45% T10 ★+50%",
+    "雪花|T8 ★承受-8% T9 ★-9% T10 ★-10%"
+  ],
+  "護甲": [
+    "小丑服|T8 ★LUK+8 T9 ★+9 T10 ★+10",
+    "華麗戰甲|T8 ★承受-8% T9 ★-9% T10 ★-10%",
+    "精靈鎧甲|T8 ★承受-8%、HP+40 T9 ★-9%、HP+45 T10 ★-10%、HP+50",
+    "帝國黃金甲|★承受-10%、HP+50",
+    "巴基力鎧甲|★承受-8%、HP+40"
+  ],
+  "披肩": [
+    "光之披肩|T8 ★承受-8% T9 ★-9% T10 ★-10%",
+    "惡魔之披肩|T8 ★承受-8% T9 ★-9% T10 ★-10%",
+    "帝國黃金披肩|★承受-10%",
+    "巴基力披肩|★承受-8%"
+  ],
+  "鞋子": [
+    "光之靴|T8 ★移動+8% T9 ★+9% T10 ★+10%",
+    "惡魔之靴|T8 ★移動+8% T9 ★+9% T10 ★+10%",
+    "帝國黃金靴|★移動+10%",
+    "巴基力靴|★移動+8%"
+  ],
+  "飾品": [
+    "鑽石戒指|T8 ★LUK+8 T9 ★+9 T10 ★+10",
+    "驅魔香包|T8 ★INT+8 T9 ★+9 T10 ★+10",
+    "摩菲斯戒指|★INT+8、LUK+8",
+    "國王戒指|★STR+10",
+    "神明戒指|T8 ★INT+8 T9 ★+9 T10 ★+10",
+    "下級精靈的戒指|T8 ★範圍+8% T9 ★+9% T10 ★+10%",
+    "死亡之扣環|★暴擊+8%、LUK+8",
+    "鈽鐳耳環|★詠唱+8"
+  ]
+};
 
 
   document.addEventListener('input', e => {
@@ -11918,7 +11980,7 @@
           <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${Object.keys(KEEP_EQUIP_CATALOG).map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
           <select id="ro-keep-tier" style="background:#132337;color:white;padding:4px"><option value="">全部 Tier</option>${Array.from({length:11},(_,i)=>`<option value="T${i+1}">T${i+1}</option>`).join('')}</select>
           <input type="text" id="ro-keep-search" placeholder="搜尋裝備名稱" style="width:100%">
-          <details id="ro-keep-dropdown" style="background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:6px;padding:6px"><summary style="cursor:pointer;color:#1e293b">下拉勾選保留裝備</summary><div id="ro-keep-list" style="max-height:200px;overflow:auto">${Object.entries(KEEP_EQUIP_CATALOG).map(([slot,names])=>`<div style="font-weight:bold;margin-top:6px">${slot}</div>`+names.map(n=>`<label style="display:block"><input type="checkbox" data-keep-name="${n}" ${(config.autoSellKeepNames||'').split(/[,，]/).map(x=>x.trim()).includes(n)?'checked':''}> ${n}</label>`).join('')).join('')}</div></details>
+          <details id="ro-keep-dropdown" style="background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:6px;padding:6px"><summary style="cursor:pointer;color:#1e293b">下拉勾選保留裝備</summary><div id="ro-keep-list" style="max-height:200px;overflow:auto">${Object.entries(KEEP_EQUIP_CATALOG).map(([slot,names])=>`<div style="font-weight:bold;margin-top:6px">${slot}</div>`+names.map(entry=>{const [n,eff]=entry.split('|');return `<label style="display:block"><input type="checkbox" data-keep-name="${n}" ${(config.autoSellKeepNames||'').split(/[,，]/).map(x=>x.trim()).includes(n)?'checked':''}> ${n} <small>${eff||''}</small></label>`}).join('')).join('')}</div></details>
           <label>保留裝備名稱關鍵字（逗號分隔）<input type="text" id="ro-sale-keep-names" value="${(config.autoSellKeepNames||'').replace(/"/g,'&quot;')}" style="width:100%"></label>
           <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
