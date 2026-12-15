@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.26
+// @version      2.0.18.27
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -6789,7 +6789,12 @@
               pickedActionAttempts.add(`${focusBtn.getAttribute('data-act') || `f_item_${i}`}_${cardName}`);
               updateStatus(`⭐ 專注優先道具: [${cardName}]，接著直接選`);
               triggerActionButton(focusBtn);
-              setTimeout(() => { executeCardPick(false); }, 820);
+              const pickIdx = i;
+              setTimeout(() => {
+                const curCards = Array.from(document.querySelectorAll('#pk-cards .pk-card')).filter(c => !isDecoyElement(c));
+                const target = curCards[pickIdx] || curCards[0];
+                if (target) dispatchCardSelection(target, pickIdx, curCards.length);
+              }, 820);
               return;
             }
             break;
@@ -6862,7 +6867,7 @@
         }
       }
 
-      if (isItemTypePicker) {
+      if (isItemTypePicker && !cards.some(c => isItemFocusTarget(c, config.itemSettings?.focus || []))) {
         const curBanishItems = config.itemSettings?.banish || [];
         for (let i = 0; i < cards.length; i++) {
           const card = cards[i];
