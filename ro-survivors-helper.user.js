@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.54
+// @version      2.0.18.55
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -2000,6 +2000,8 @@
     autoUpgradeMoney: 100000,
     autoUpgradeTarget: 10,
     autoPickTimeoutMin: 0,
+    autoSellKeepEnabled: true,
+    autoSellKeepNameStat: '',
     autoSellTier: 0,
     autoEnterMap: true,       // 自動進入怪獸地圖
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
@@ -4385,6 +4387,8 @@
     config.autoSellQualities = [...panel.querySelectorAll('[data-quality]:checked')].map(input => Number(input.dataset.quality));
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
     config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
+    config.autoSellKeepEnabled = panel.querySelector('#ro-keep-enabled')?.checked !== false;
+    config.autoSellKeepNameStat = panel.querySelector('#ro-keep-name-stat')?.value || '';
     config.autoSellKeepNames = panel.querySelector('#ro-sale-keep-names')?.value || '';
     config.autoUpgradeEnabled = panel.querySelector('#ro-upgrade-on')?.checked || false;
     config.autoUpgradeCount = Number(panel.querySelector('#ro-upgrade-count')?.value) || 200;
@@ -4611,8 +4615,10 @@
               const detailText = panel.innerText || '';
               const keepStats = config.autoSellKeepStats || [];
               const keepNames = (config.autoSellKeepNames || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
-              const keepByStat = keepStats.length > 0 && keepStats.every(st => /[一二三四五六七八九十]章T\d+/.test(detailText) && (detailText.includes('(' + st) || detailText.includes('（' + st)));
-              const keepByName = keepNames.some(n => detailText.includes(n));
+              const nameStat = config.autoSellKeepNameStat || '';
+              const keepByNameStat = !nameStat || detailText.includes('(' + nameStat) || detailText.includes('（' + nameStat);
+              const keepByStat = config.autoSellKeepEnabled !== false && keepByNameStat && keepStats.length > 0 && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
+              const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
               if (!keepByStat && !keepByName) unprotectedIds.add(uid);
             }
         }
@@ -12037,7 +12043,9 @@
               ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + ' 以下</option>').join('')}
             </select>
           </label>
-          <div>保留數值（複選，帶此屬性不賣）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st => `<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st) ? 'checked' : ''}>${st}</label>`).join(' ')}</div>
+          <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備</label>
+          <div>名稱數值（單選，名稱括號須為此數值）：<select id="ro-keep-name-stat" style="background:#ffffff;color:#182945;padding:4px"><option value="">不限</option>${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<option value="${st}" ${config.autoSellKeepNameStat===st?'selected':''}>${st}</option>`).join('')}</select></div>
+          <div>內容數值（複選，帶此屬性不賣）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st => `<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st) ? 'checked' : ''}>${st}</label>`).join(' ')}</div>
           <div>保留裝備：先選部位，再選 Tier 與數值，可搜尋勾選</div>
           <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${Object.keys(KEEP_EQUIP_CATALOG).map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
           <select id="ro-keep-tier" style="background:#132337;color:white;padding:4px"><option value="">全部 Tier</option>${Array.from({length:11},(_,i)=>`<option value="T${i+1}">T${i+1}</option>`).join('')}</select>
