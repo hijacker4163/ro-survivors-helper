@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.37
+// @version      2.0.18.38
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11964,7 +11964,7 @@
         </button>
 
         ${IS_HANS_SERVER ? `
-        <div id="ro-sale" style="padding:9px;background:#182538;border-radius:8px;color:#e2e8f0;font-size:13px">
+        <div id="ro-sale" style="padding:9px;background:#f2f6fa;border-radius:8px;color:#182945;font-size:13px;max-width:100%;overflow:hidden;word-break:break-word">
           <label><input type="checkbox" id="ro-sale-on" ${config.autoSellEnabled ? 'checked' : ''}> 自動賣裝備（啟動及每局回城）</label>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
             ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}" ${config.autoSellQualities.includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
