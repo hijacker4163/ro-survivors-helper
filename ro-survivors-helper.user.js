@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.49
+// @version      2.0.18.50
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -9049,7 +9049,7 @@
         if (IS_HANS_SERVER && (state === 'LOBBY' ||
             (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
           try {
-            if (merchantTick()) { if (!window.__saleSince) window.__saleSince=Date.now(); if (Date.now()-window.__saleSince>60000){ sale={phase:'done'}; window.__saleSince=0; } else return; } else window.__saleSince=0;
+            if (merchantTick()) return;
             if (sale.phase === 'done' && upgradeTick()) return;
           } catch (error) {
             console.warn('[RO Controller] merchant', error);
