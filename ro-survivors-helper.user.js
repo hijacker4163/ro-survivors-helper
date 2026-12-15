@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.43
+// @version      2.0.18.44
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4619,6 +4619,30 @@
     }
   }
 
+
+  let upgradePhase = 'idle';
+  function upgradeTick() {
+    if (!config.autoUpgradeEnabled || !config.enabled) return false;
+    const prompt = document.getElementById('lobby-prompt');
+    const visible = el => el && el.offsetParent !== null;
+    // Open blacksmith when prompt shows
+    if (visible(prompt) && /和鐵匠說話/.test(prompt.innerText)) { prompt.click(); return true; }
+    const title = [...document.querySelectorAll('*')].find(e => /鐵匠忽克連 · 精煉/.test(e.textContent||'') && e.children.length===0);
+    if (!title) {
+      const npc = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')].find(e => visible(e) && /鐵匠/.test(e.innerText));
+      if (npc) { npc.click(); return true; }
+      return false;
+    }
+    // In refine window: pick first unequipped kept item below target, click refine; buy material if lacking via ore merchant note
+    const rows = [...document.querySelectorAll('button, .item-cell, [class*=row]')].filter(e => /\+\d+/.test(e.innerText||''));
+    const target = config.autoUpgradeTarget || 10;
+    const row = rows.find(e => { const m=(e.innerText||'').match(/\+(\d+)/); return m && Number(m[1]) < target && !/穿戴/.test(e.innerText); });
+    if (row) { row.click(); }
+    const btn = [...document.querySelectorAll('button')].find(e => /精煉一次/.test(e.innerText||'') && !e.disabled);
+    if (btn) { btn.click(); return true; }
+    return true;
+  }
+
   function merchantTick() {
     if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
     const allowed = config.autoSellQualities;
@@ -9026,6 +9050,7 @@
             (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
+            if (upgradeTick()) return;
           } catch (error) {
             console.warn('[RO Controller] merchant', error);
             skipMerchantSale('商店畫面異常，請檢查交易紀錄');
