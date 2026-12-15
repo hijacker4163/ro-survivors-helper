@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.24
+// @version      2.0.18.25
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1993,6 +1993,8 @@
     autoCardSynthRecipes: [],
     autoSellEnabled: false,
     autoSellQualities: [],
+    autoSellKeepStats: [],
+    autoSellKeepNames: '',
     autoSellTier: 0,
     autoEnterMap: true,       // 自動進入怪獸地圖
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
@@ -4377,6 +4379,8 @@
     config.autoSellEnabled = panel.querySelector('#ro-sale-on').checked;
     config.autoSellQualities = [...panel.querySelectorAll('[data-quality]:checked')].map(input => Number(input.dataset.quality));
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
+    config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
+    config.autoSellKeepNames = panel.querySelector('#ro-sale-keep-names')?.value || '';
     saveConfig();
     if (sale.phase === 'sent') return; // Keep verifying an already submitted transaction.
     if (['opening', 'scan', 'confirm'].includes(sale.phase)) {
@@ -4477,7 +4481,14 @@
           const lock = panel.querySelector('#cp-safe');
           if (selected?.dataset.uid === uid && (alreadySelected || lock !== previousLock) &&
               saleElementVisible(lock) && !lock.disabled &&
-              /^🔒\s*上鎖$/.test(lock.innerText.trim())) unprotectedIds.add(uid);
+              /^🔒\s*上鎖$/.test(lock.innerText.trim())) {
+              const detailText = panel.innerText || '';
+              const keepStats = config.autoSellKeepStats || [];
+              const keepNames = (config.autoSellKeepNames || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
+              const keepByStat = keepStats.some(st => new RegExp(st + '\\s*[+＋]').test(detailText) || detailText.includes('(' + st));
+              const keepByName = keepNames.some(n => detailText.includes(n));
+              if (!keepByStat && !keepByName) unprotectedIds.add(uid);
+            }
         }
         return unprotectedIds;
       } finally {
@@ -11862,6 +11873,8 @@
               ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + ' 以下</option>').join('')}
             </select>
           </label>
+          <div>保留數值（複選，帶此屬性不賣）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st => `<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st) ? 'checked' : ''}>${st}</label>`).join(' ')}</div>
+          <label>保留裝備名稱關鍵字（逗號分隔）<input type="text" id="ro-sale-keep-names" value="${(config.autoSellKeepNames||'').replace(/"/g,'&quot;')}" style="width:100%"></label>
           <div>超過上限或無法辨識 T 級一律保留。</div>
           <output style="color:#7dd3fc">跳過卡片、保護、穿戴與強化標記。請先保護貴重裝備。</output>
         </div>` : ''}
