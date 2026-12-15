@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18
+// @version      2.0.19
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18';
+  const SCRIPT_VERSION = '2.0.19';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2040,6 +2040,9 @@
     resumeOnReload: true,     // 🔄 重整/斷線後自動恢復掛機 (若重整前為啟動中，登入後自動繼續掛機)
     charSlot: 1,              // 👤 目標角色編號 (1~15，左上為1往右為2，換行接續)
     autoReloadOnLobbyIdle: false, // 🔄 卡在大廳 4 分鐘無動作自動重整網頁 (預設關閉，開啟需確認排隊風險)
+    saleExecute: false, // 預覽與實際出售分開授權
+    salePreviewEnabled: false,
+    previewQualities: [0, 1],
     autoRestart: true,        // 結算畫面自動重開
     autoLootRoll: true,       // 🎁 自動組隊結算分寶 (Auto Loot Roll)
     lootRollMode: 'greed_need_legendary', // 分寶策略: 'greed_need_legendary'(傳奇Need其餘Greed), 'all_greed'(全部Greed), 'all_pass'(全部放棄)
@@ -4674,6 +4677,11 @@
         }
       } else {
         // 目標：一般關卡 (尋找遠征隊長)
+        // 商店回程不使用出生點的固定 D+S 路線，抵達後沿用下方對話流程。
+        // 去程若因人群阻擋逾時，回程也要避開玩家。
+        if (salePreview?.done && !salePreview.entered && salePreview.keyboardUntil && handlePreviewReturn(prompt)) return;
+        if (salePreview?.done && salePreview.entered && handlePreviewReturn(prompt)) return;
+
         // 1. 若確實是在遠征隊長身邊，點擊對話
         if (prompt && !prompt.classList.contains('hidden') && isCaptainPrompt(promptText)) {
           updateStatus('🏰 大廳：與遠征隊長對話...');
@@ -8112,6 +8120,368 @@
   }
 
 
+  // 台版單人販賣預覽。只操作品質和保護選項，不觸發報價或交易。
+  const previewQualities = ['普通', '優良', '稀有', '史詩', '傳說'];
+  let salePreview = null;
+
+  function previewQualityIds() {
+    return previewQualities.map((_, i) => i)
+      .filter(i => Array.isArray(config.previewQualities) && config.previewQualities.includes(i));
+  }
+
+  // 只在準備觸控時檢查玩家。改用鍵盤後，本段路程不再點擊場景。
+  function avoidPreviewPlayers(route, name) {
+    const npc = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+      .find(el => el.textContent.trim() === name)?.getBoundingClientRect();
+    if (!npc?.width || !npc.height) return !!route.keyboardUntil;
+    const x = npc.left + npc.width / 2;
+    const y = Math.min(innerHeight - 10, npc.bottom + 35);
+    if (!route.keyboardUntil) {
+      const occupied = [...document.querySelectorAll('#lobby-labels .lobby-name.other')].some(el => {
+        const r = el.getBoundingClientRect();
+        // 名牌寬度會隨暱稱變化，角色在名牌上方。兼顧名牌與角色本身。
+        return r.width > 0 && r.height > 0 &&
+          ((x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ||
+           (Math.abs(x - (r.left + r.width / 2)) <= 55 && y >= r.top - 85 && y <= r.bottom + 20));
+      });
+      if (!occupied) return false;
+      route.keyboardUntil = performance.now() + 15000;
+      releaseAllMovementKeys();
+    }
+
+    const now = performance.now();
+    if (now >= route.keyboardUntil) {
+      updateStatus('請手動靠近' + name);
+      return true;
+    }
+    if (route.moving || now < route.waitUntil) return true;
+    const self = document.querySelector('#lobby-labels .lobby-name.self')?.getBoundingClientRect();
+    if (!self?.width || !self.height) return true;
+    const dx = x - (self.left + self.width / 2);
+    const dy = y - (self.top + self.height / 2);
+    const distance = Math.hypot(dx, dy);
+    const prompt = document.getElementById('lobby-prompt');
+    if (name === '礦石商人' && distance <= 48 && prompt?.getClientRects().length &&
+        !prompt.classList.contains('hidden') && /^和(?:礦石)?商人(?:說話|交談)/.test(prompt.textContent.trim())) {
+      route.waitUntil = now + 1500;
+      prompt.click();
+      return true;
+    }
+
+    updateStatus('避開玩家，鍵盤前往' + name + '…');
+    if (distance < 8) return true;
+    const keys = [];
+    if (Math.abs(dx) >= distance * 0.4) keys.push(dx > 0 ? { key: 'd', code: 'KeyD' } : { key: 'a', code: 'KeyA' });
+    if (Math.abs(dy) >= distance * 0.4) keys.push(dy > 0 ? { key: 's', code: 'KeyS' } : { key: 'w', code: 'KeyW' });
+    route.moving = true;
+    pressMoveKeys(keys, Math.min(240, Math.max(55, distance * 2)), () => { route.moving = false; });
+    return true;
+  }
+
+  function requestMerchantWalk() {
+    const stage = document.getElementById('stage');
+    const merchant = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+      .find(el => el.textContent.trim() === '礦石商人');
+    const rect = merchant?.getBoundingClientRect();
+    if (!stage || !rect?.width || !rect.height) return false;
+    const point = {
+      clientX: rect.left + rect.width / 2,
+      clientY: Math.min(innerHeight - 10, rect.bottom + 35),
+      pointerType: 'touch', button: 0, bubbles: true, cancelable: true
+    };
+    stage.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
+    return true;
+  }
+
+  function handlePreviewReturn(prompt) {
+    if (prompt?.getClientRects().length && !prompt.classList.contains('hidden') &&
+        /船長|遠征隊長/.test(prompt.textContent)) {
+      salePreview.returnTrip = null;
+      return false;
+    }
+
+    const now = performance.now();
+    const trip = salePreview.returnTrip ??= { next: 0, attempts: 0 };
+    if (now < trip.next) return true;
+    if (trip.attempts >= 3) {
+      updateStatus('未抵達遠征隊長，請手動靠近隊長');
+      return true;
+    }
+    if (avoidPreviewPlayers(trip, '遠征隊長')) return true;
+    trip.next = now + 5000;
+    trip.attempts++;
+    const stage = document.getElementById('stage');
+    const captain = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+      .find(el => el.textContent.trim() === '遠征隊長');
+    const rect = captain?.getBoundingClientRect();
+    if (!stage || !rect?.width || !rect.height) {
+      updateStatus('等待遠征隊長出現…');
+      return true;
+    }
+
+    releaseAllMovementKeys();
+    const point = {
+      clientX: rect.left + rect.width / 2,
+      clientY: Math.min(innerHeight - 10, rect.bottom + 35),
+      pointerType: 'touch', button: 0, bubbles: true, cancelable: true
+    };
+    updateStatus('從商店返回遠征隊長…');
+    stage.dispatchEvent(new PointerEvent('pointerdown', { ...point, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...point, buttons: 0 }));
+    return true;
+  }
+
+  // 交易只接受本輪助手發出的報價；不接手手動開啟的確認框。
+  function saleBalance(shop) {
+    const match = shop.querySelector('#shop-kafra')?.textContent.trim().match(/^([\d,]+)\s*卡普拉點數$/);
+    return match ? Number(match[1].replaceAll(',', '')) : NaN;
+  }
+
+  function saleItems(shop, ids) {
+    const box = shop.querySelector('#shop-quick');
+    if (!box || box.querySelectorAll('input[type="checkbox"]').length !== 7 ||
+        box.querySelector('[data-qo="cards"]')?.checked !== false ||
+        box.querySelector('[data-qo="ref"]')?.checked !== false) return null;
+    const items = new Map();
+    for (const [id, name] of previewQualities.entries()) {
+      const el = box.querySelector('input[data-qs="' + id + '"]');
+      if (!el || el.checked !== ids.includes(id)) return null;
+      if (!el.checked) continue;
+      const text = el.closest('label')?.querySelector('small')?.textContent.trim().replaceAll(',', '');
+      if (!text || !/^\d+$/.test(text)) return null;
+      if (Number(text)) items.set(name, Number(text));
+    }
+    return items;
+  }
+
+  function matchesSaleDialog(text, order) {
+    // 台版高品質警告列在明細後。只移除與本次報價完全相符的警告，再核對原始明細。
+    const highCount = (order.items.get('史詩') || 0) + (order.items.get('傳說') || 0);
+    if (highCount > 0) {
+      const notice = '注意：包含' + highCount + '件史詩／傳說裝備！';
+      const normalized = text.replace(/[\s,]/g, '');
+      const tail = notice + '穿著中、保護中的裝備不會賣。賣掉就拿不回來。';
+      if (!normalized.endsWith(tail)) return false;
+      text = normalized.slice(0, -tail.length) + tail.slice(notice.length);
+    }
+    const lines = text.replace(/[\s,]/g, '');
+    const header = '要一次賣掉' + order.count + '件裝備，換' + order.points + '卡普拉點數嗎？';
+    const warning = '穿著中、保護中的裝備不會賣。賣掉就拿不回來。';
+    if (!lines.startsWith(header) || !lines.endsWith(warning)) return false;
+    const remaining = new Map(order.items);
+    const extra = lines.slice(header.length, -warning.length).replace(/(普通|優良|稀有|史詩|傳說)×(\d+)/g,
+      (row, name, count) => {
+        if (remaining.get(name) !== Number(count)) return row;
+        remaining.delete(name);
+        return '';
+      });
+    return !remaining.size && !extra;
+  }
+
+  function closeSaleShop(preview, shop, message) {
+    preview.message = message + '，若商店仍開啟請手動關閉';
+    updateStatus(message);
+    const close = shop.querySelector('#shop-close');
+    if (close?.getClientRects().length && !close.disabled) close.click();
+    return true;
+  }
+
+  function beginAutoSale(preview, shop, button, ids, count, hold) {
+    const items = saleItems(shop, ids);
+    if (!items || [...items.values()].reduce((a, b) => a + b, 0) !== count ||
+        !button.getClientRects().length || isVisible('npc-dialog')) return hold('販賣條件不符');
+    if (!count) return closeSaleShop(preview, shop, '沒有符合條件的裝備');
+    const quote = button.textContent.trim().match(/^一鍵販賣（([\d,]+) 件 · ([\d,]+) 點）$/);
+    const points = Number(quote?.[2].replaceAll(',', ''));
+    const balance = saleBalance(shop);
+    if (!quote || Number(quote[1].replaceAll(',', '')) !== count || !Number.isSafeInteger(points) ||
+        points <= 0 || !Number.isSafeInteger(balance)) return hold('無法核對一鍵販賣報價');
+    preview.order = { shop, items, ids, count, points, balance, deadline: performance.now() + 5000 };
+    updateStatus('核對販賣明細…');
+    button.click();
+    return true;
+  }
+
+  function advanceAutoSale(preview) {
+    const order = preview.order;
+    const { shop, ids, points, balance, count } = order;
+    const dialog = document.getElementById('npc-dialog');
+    const visible = !!dialog?.getClientRects().length && isVisible(dialog);
+    const open = shop.isConnected && isVisible('shop') && shop.getClientRects().length;
+    const stop = message => {
+      order.stopped = message;
+      updateStatus(message + '，請手動核對並關閉視窗');
+      if (!visible && !open) {
+        preview.order = null;
+        preview.done = true;
+        return false;
+      }
+      return true;
+    };
+    if (order.stopped) return stop(order.stopped);
+    if (performance.now() >= order.deadline) return stop(order.sent ? '未確認入帳，不會重送' : '確認逾時');
+    if (!open || !config.saleExecute || previewQualityIds().join() !== ids.join() ||
+        shop.querySelector('.ro-title')?.textContent.trim() !== '礦石商人' ||
+        !shop.querySelector('[data-shop="sell"].active')) return stop('販賣環境已變更');
+    if (order.sent) {
+      if (visible || saleBalance(shop) !== balance + points ||
+          !shop.querySelector('#shop-quick-btn')?.disabled || saleItems(shop, ids)?.size !== 0) return true;
+      preview.order = null;
+      return closeSaleShop(preview, shop, '已售出 ' + count + ' 件，入帳 ' + points + ' 點');
+    }
+    if (!visible) return true;
+    const confirm = dialog.querySelector('#npc-options button.ro-btn.primary');
+    const items = saleItems(shop, ids);
+    if (dialog.querySelector('#npc-name')?.textContent.trim() !== '一鍵販賣' ||
+        !confirm?.getClientRects().length || confirm.disabled || confirm.textContent.trim() !== '全部賣掉' ||
+        saleBalance(shop) !== balance || items?.size !== order.items.size ||
+        [...order.items].some(([name, n]) => items.get(name) !== n) ||
+        !matchesSaleDialog(dialog.querySelector('#npc-text')?.textContent || '', order)) {
+      return stop('販賣明細不符，已停止');
+    }
+    order.sent = true;
+    order.deadline = performance.now() + 8000;
+    updateStatus('等待販賣入帳…');
+    confirm.click();
+    return true;
+  }
+
+  // 回城時 in-lobby 可能早於載入遮罩消失。等玩家與商人可定位後才開始計算尋路時間。
+  function waitForMerchantLobby(preview, now) {
+    if (preview.readyAt && now >= preview.deadline) return false;
+    preview.waitLimit ??= now + 25000;
+    if (!preview.readyAt && now >= preview.waitLimit) {
+      preview.deadline = now;
+      return false;
+    }
+    if (preview.walking && preview.lobbyAt === lobbyEnteredAt && now < preview.retryAt) return true;
+    const loading = document.getElementById('loading');
+    const player = document.querySelector('#lobby-labels .lobby-name.self');
+    const merchant = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')]
+      .find(el => el.textContent.trim() === '礦石商人');
+    const ready = !(isVisible(loading) && loading.getClientRects().length) &&
+      [document.getElementById('stage'), player, merchant].every(el => {
+        const rect = el?.getBoundingClientRect();
+        return rect?.width > 0 && rect.height > 0;
+      });
+    if (!ready || preview.lobbyAt !== lobbyEnteredAt) {
+      preview.lobbyAt = lobbyEnteredAt;
+      preview.stableSince = undefined;
+      preview.readyAt = undefined;
+      preview.walking = false;
+    }
+    if (ready) preview.stableSince ??= now;
+    if (!ready || now - lobbyEnteredAt < 3000 || now - preview.stableSince < 1000) {
+      updateStatus('等待大廳載入及角色就緒…');
+      return true;
+    }
+    if (!preview.readyAt) {
+      preview.readyAt = now;
+      preview.deadline = now + 15000;
+      preview.attempts = 0;
+    }
+    if (preview.walking && preview.attempts < 3 && now >= preview.retryAt) {
+      preview.walking = false;
+    }
+    return false;
+  }
+
+  function handleSalePreview(state) {
+    if (salePreview?.order) return advanceAutoSale(salePreview);
+    if (salePreview?.done) return false;
+    if (state === 'NPC_DIALOG') {
+      if (document.querySelector('#npc-dialog #npc-name')?.textContent.trim() !== '一鍵販賣') return false;
+      updateStatus('請手動取消一鍵販賣確認視窗');
+      return true;
+    }
+    if (state !== 'LOBBY') return false;
+    const shop = document.querySelector('#shop .shop-window');
+    const open = isVisible('shop') && !!shop?.getClientRects().length;
+    const now = performance.now();
+    const ids = previewQualityIds();
+    if (!salePreview) {
+      if (!ids.length) return false;
+      if (open || document.getElementById('charpanel')?.getClientRects().length) {
+        updateStatus('請先關閉商店或背包，再開始販賣預覽');
+        return true;
+      }
+      salePreview = { deadline: now + 15000 };
+    }
+    if (salePreview.execute === undefined) salePreview.execute = !salePreview.entered && config.saleExecute === true;
+    const preview = salePreview;
+    const hold = message => {
+      preview.message = message + '，關閉商店後繼續';
+      updateStatus(preview.message);
+      return true;
+    };
+    if (!open) {
+      if (!preview.entered && waitForMerchantLobby(preview, now)) return true;
+      if (preview.entered || now >= preview.deadline) {
+        preview.done = true;
+        if (!preview.entered) updateStatus('找不到礦石商店，略過本次預覽');
+        return false;
+      }
+      if (!preview.walking) {
+        if (avoidPreviewPlayers(preview, '礦石商人')) return true;
+        preview.walking = requestMerchantWalk();
+        if (preview.walking) {
+          preview.attempts++;
+          preview.retryAt = now + 4500;
+        }
+        updateStatus(preview.walking ? '前往礦石商人…' : '等待礦石商人出現…');
+      }
+      return true;
+    }
+    if (!preview.entered) preview.deadline = now + 5000;
+    preview.entered = true;
+    if (preview.message) {
+      updateStatus(preview.message);
+      return true;
+    }
+    if (now >= preview.deadline || !ids.length) return hold('預覽已停止');
+    if (shop.querySelector('.ro-title')?.textContent.trim() !== '礦石商人' ||
+        !shop.querySelector('[data-shop="sell"].active') ||
+        !shop.querySelector('#shop-sell')?.getClientRects().length) {
+      return hold('未進入礦石商人販賣頁');
+    }
+    const box = shop.querySelector('#shop-quick');
+    const button = box?.querySelector('#shop-quick-btn');
+    if (!button) return true;
+    const controls = [...box.querySelectorAll('input[type="checkbox"]')];
+    const expected = [
+      ['data-qo', 'cards', false], ['data-qo', 'ref', false],
+      ...previewQualities.map((_, i) => ['data-qs', String(i), ids.includes(i)])
+    ];
+    if (controls.length !== expected.length) return hold('商店選項已變更');
+    let count = 0;
+    for (const [attr, key, wanted] of expected) {
+      const input = controls.find(el => el.getAttribute(attr) === key);
+      if (!input) return hold('商店選項不完整');
+      if (input.checked !== wanted) {
+        if (input.disabled || preview.pending === attr + key) return hold('無法同步選項');
+        preview.pending = attr + key;
+        input.click();
+        return true; // 遊戲可能重建選項，下一輪重新讀取
+      }
+      if (wanted) {
+        const value = input.closest('label')?.querySelector('small')?.textContent.trim().replaceAll(',', '');
+        if (!value || !/^\d+$/.test(value)) return hold('無法讀取數量');
+        count += Number(value);
+      }
+    }
+    if (button.disabled !== (count === 0)) return hold('數量與按鈕狀態不一致');
+    // 已核對勾選、保護選項與停用狀態。零件時兩種模式都不需等待人工確認。
+    if (count === 0) {
+      if (isVisible('npc-dialog')) return hold('請先核對對話視窗');
+      return closeSaleShop(preview, shop, '沒有符合條件的裝備，自動關店');
+    }
+    if (preview.execute && config.saleExecute === true) {
+      return beginAutoSale(preview, shop, button, ids, count, hold);
+    }
+    return hold('預覽 ' + count + ' 件，未出售');
+  }
+
   /**
    * 主循環 (Main Loop)
    */
@@ -8154,6 +8524,9 @@
         return;
       }
     }
+
+    if (salePreview && (!config.enabled || !config.salePreviewEnabled || config.partyEnabled ||
+        !document.body.classList.contains('in-lobby'))) salePreview = null;
 
     if (!config.enabled) {
       if (isWalkingToNpc) {
@@ -8253,6 +8626,12 @@
     if (state !== 'CARD_PICKER') {
       cardPickerOpenedAt = 0;
       syncStealthCardPickerUI(false);
+    }
+
+    if (IS_HANS_SERVER && config.salePreviewEnabled && !config.partyEnabled &&
+        document.body.classList.contains('in-lobby') && handleSalePreview(state)) {
+      lobbyIdleStartAt = 0;
+      return;
     }
 
     switch (state) {
@@ -11310,6 +11689,34 @@
           background: rgba(51, 65, 85, 0.55);
           border-color: rgba(255, 255, 255, 0.18);
         }
+        details.ro-h-collapse {
+          background: rgba(30, 41, 59, 0.35);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 7px;
+          padding: 5px 8px;
+          margin: 2px 0;
+        }
+        details.ro-h-collapse > summary {
+          cursor: pointer;
+          font-size: 11.5px;
+          font-weight: 700;
+          color: #93c5fd;
+          list-style: none;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          user-select: none;
+          padding: 2px 0;
+        }
+        details.ro-h-collapse > summary::after {
+          content: '▸';
+          font-size: 11px;
+          color: #64748b;
+          transition: transform 0.15s ease;
+        }
+        details.ro-h-collapse[open] > summary::after {
+          transform: rotate(90deg);
+        }
         .ro-h-row-group {
           display: flex;
           flex-direction: column;
@@ -11332,6 +11739,15 @@
           display: inline-flex;
           align-items: center;
           gap: 6px;
+        }
+        #ro-helper-panel > .ro-h-status-box {
+          margin: 6px 8px 8px;
+          flex-shrink: 0;
+        }
+        #ro-helper-panel > .ro-h-status-box .ro-h-status-line {
+          white-space: normal;
+          overflow-wrap: anywhere;
+          line-height: 1.4;
         }
         .ro-h-status-box {
           background: rgba(0, 0, 0, 0.35);
@@ -11616,6 +12032,22 @@
           ${config.enabled ? t('btn_stop') : t('btn_start')}
         </button>
 
+        <!-- 🗺️ 出發關卡、周目與難度整合配置入口 -->
+        <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; padding: 10px; margin: 4px 0 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <span style="font-size: 11px; font-weight: 700; color: #94a3b8; display: flex; align-items: center; gap: 4px;">
+              ${t('stage_summary_label')}
+            </span>
+            <button type="button" id="ro-h-open-diff-btn" class="ro-h-btn-secondary" style="padding: 3px 8px; font-size: 11px; background: rgba(14, 165, 233, 0.2); border: 1px solid rgba(14, 165, 233, 0.4); color: #38bdf8; font-weight: 600; border-radius: 5px; cursor: pointer;">
+              ⚙️ ${config.lang === 'en' ? 'Config' : '配置'}
+            </button>
+          </div>
+        <!-- TextView 唯讀即時展示摘要框 -->
+          <div id="ro-h-stage-summary-text" style="background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 7px 10px; font-size: 11px; font-weight: 600; color: #38bdf8; line-height: 1.4; word-break: break-all; text-align: center; cursor: pointer;" title="${config.lang === 'en' ? 'Click to configure stage, lap, level-up mode & difficulty' : '點擊即可開啟關卡、周目、升級與難度配置彈窗'}">
+            ${getStageDifficultySummary()}
+          </div>
+        </div>
+
         <!-- 🎭 當前職業展示按鈕與快速切換方塊抽屜 -->
         <div style="background: rgba(30, 41, 59, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 6px 10px;">
           <div style="display: flex; align-items: center; justify-content: space-between;">
@@ -11658,24 +12090,10 @@
 
         <div id="ro-h-job-skills-container"></div>
 
-        <!-- 🗺️ 出發關卡、周目與難度整合配置入口 -->
-        <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px; padding: 10px; margin: 4px 0 6px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span style="font-size: 11px; font-weight: 700; color: #94a3b8; display: flex; align-items: center; gap: 4px;">
-              ${t('stage_summary_label')}
-            </span>
-            <button type="button" id="ro-h-open-diff-btn" class="ro-h-btn-secondary" style="padding: 3px 8px; font-size: 11px; background: rgba(14, 165, 233, 0.2); border: 1px solid rgba(14, 165, 233, 0.4); color: #38bdf8; font-weight: 600; border-radius: 5px; cursor: pointer;">
-              ⚙️ ${config.lang === 'en' ? 'Config' : '配置'}
-            </button>
-          </div>
-          <!-- TextView 唯讀即時展示摘要框 -->
-          <div id="ro-h-stage-summary-text" style="background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 7px 10px; font-size: 11px; font-weight: 600; color: #38bdf8; line-height: 1.4; word-break: break-all; text-align: center; cursor: pointer;" title="${config.lang === 'en' ? 'Click to configure stage, lap, level-up mode & difficulty' : '點擊即可開啟關卡、周目、升級與難度配置彈窗'}">
-            ${getStageDifficultySummary()}
-          </div>
-        </div>
-
+          <!-- 🛠️ 系統與背景輔助群組 (可摺疊) -->
+        <details class="ro-h-collapse">
+          <summary>🛠️ 系統與背景輔助</summary>
         ${IS_HANS_SERVER ? '' : `
-
         <div class="ro-h-row">
           <span class="ro-h-label">${t('auto_festival_gacha')}</span>
           <label class="ro-h-switch">
@@ -11733,6 +12151,11 @@
           </label>
         </div>
 
+        </details>
+
+        <!-- ⚔️ 遊戲自動功能群組 (可摺疊) -->
+        <details class="ro-h-collapse" open>
+          <summary>⚔️ 遊戲自動功能</summary>
         <div class="ro-h-row">
           <span class="ro-h-label">${t('auto_enter_map')}</span>
           <label class="ro-h-switch">
@@ -11740,7 +12163,89 @@
             <span class="ro-h-slider"></span>
           </label>
         </div>
+        <!-- 🏃 戰鬥自動走位設定 -->
+        <div class="ro-h-row-group">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="ro-h-label" title="${t('auto_movement_tip')}">${t('auto_movement')}</span>
+            <label class="ro-h-switch">
+              <input type="checkbox" id="ro-h-auto-movement" ${config.autoMovement !== false ? 'checked' : ''}>
+              <span class="ro-h-slider"></span>
+            </label>
+          </div>
+          <div id="ro-h-movement-sub" style="display: ${config.autoMovement !== false ? 'block' : 'none'}; font-size: 11px; margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 4px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+              <span style="color: #cbd5e1;">${t('movement_mode')}</span>
+              <select class="ro-h-select" id="ro-h-movement-mode" style="width: 155px; font-size: 11px; padding: 2px 4px;">
+                <option value="smart_loot" ${config.movementMode === "smart_loot" ? "selected" : ""}>${t('mode_smart_loot')}</option>
+                <option value="orbital" ${config.movementMode === "orbital" ? "selected" : ""}>${t('mode_orbital')}</option>
+                <option value="stationary_defense" ${config.movementMode === "stationary_defense" ? "selected" : ""}>${t('mode_stationary_defense')}</option>
+              </select>
+            </div>
+            <div id="ro-h-kiting-radius-row" style="display: ${config.movementMode === 'orbital' ? 'flex' : 'none'}; align-items: center; justify-content: space-between;">
+              <span style="color: #94a3b8;" title="${t('kiting_radius_tip')}">${t('kiting_radius')}</span>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                <input type="range" id="ro-h-kiting-radius" min="100" max="1000" step="20" value="${config.kitingRadius || 800}" style="width: 85px; cursor: pointer;">
+                <span id="ro-h-kiting-radius-val" style="color: #38bdf8; font-weight: 600; width: 48px; text-align: right;">${config.kitingRadius || 800}px</span>
+              </div>
+            </div>
 
+          </div>
+        </div>
+
+        <div class="ro-h-row">
+          <span class="ro-h-label">${t('auto_pick_card')}</span>
+          <label class="ro-h-switch">
+            <input type="checkbox" id="ro-h-pick-card" ${config.autoPickCard ? 'checked' : ''}>
+            <span class="ro-h-slider"></span>
+          </label>
+        </div>
+
+        <!-- 智慧重刷與隱藏選卡介面功能已依需求移除以減少冗餘與錯誤可能 -->
+
+        <div class="ro-h-row">
+          <span class="ro-h-label">${t('pick_delay')}</span>
+          <input type="number" class="ro-h-input" id="ro-h-delay" value="${config.pickDelayMs}" min="1200" max="3500" step="50" style="width: 70px; text-align: right;" title="防反作弊偵測安全推薦 ≥1300ms">
+        </div>
+
+        <!-- 🎁 自動組隊分寶 (Loot Roll) -->
+        <div class="ro-h-row">
+          <span class="ro-h-label">${t('auto_restart')}</span>
+          <label class="ro-h-switch">
+            <input type="checkbox" id="ro-h-restart" ${config.autoRestart ? 'checked' : ''}>
+            <span class="ro-h-slider"></span>
+          </label>
+        </div>
+
+        ${IS_HANS_SERVER ? `
+        <div class="ro-h-row-group">
+          <div class="ro-h-row">
+            <span class="ro-h-label">自動販賣預覽（單人）</span>
+            <label class="ro-h-switch">
+              <input type="checkbox" id="ro-h-sale-preview" ${config.salePreviewEnabled ? 'checked' : ''}>
+              <span class="ro-h-slider"></span>
+            </label>
+          </div>
+          <div id="ro-h-sale-options" ${config.salePreviewEnabled ? '' : 'hidden'}>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px">
+              ${previewQualities.map((name, i) => `<label><input type="checkbox" value="${i}" ${previewQualityIds().includes(i) ? 'checked' : ''}> ${name}</label>`).join('')}
+            </div>
+            <label style="display:block;margin-top:6px;font-size:12px;color:#fbbf24">
+              模式
+              <select class="ro-h-select" id="ro-h-sale-execute">
+                <option value="preview">僅預覽</option>
+                <option value="sell" ${config.saleExecute === true ? 'selected' : ''}>自動出售並關店（不可復原）</option>
+              </select>
+            </label>
+            <div id="ro-h-sale-warning" style="font-size:11px;color:#fbbf24" hidden>每次回城出售勾選品質的全部可售裝備，不限 Tier。排除插卡、精煉及升星裝備。</div>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:5px">僅預覽，會同步商店勾選並排除插卡、精煉及升星裝備。0 件時自動關店，有裝備時請手動關店。</div>
+          </div>
+        </div>` : ''}
+
+        </details>
+
+        <!-- 👥 組隊系統與分寶群組 (可摺疊) -->
+        <details class="ro-h-collapse" ${config.partyEnabled ? 'open' : ''}>
+          <summary>👥 組隊系統與分寶</summary>
         <!-- 👥 組隊功能 (求穩整合版) -->
         <div class="ro-h-row-group">
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -11781,56 +12286,11 @@
         </div>
 
         <!-- 🛡️ 一鍵解除組隊回歸單人按鈕 (防卡死救援) -->
-        <div style="margin: 4px 0 8px 0;">
+        <div style="margin: 4px 0 4px 0;">
           <button type="button" id="ro-h-reset-solo-btn" class="ro-h-btn-test" style="background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; font-size: 11px; padding: 5px 8px; cursor: pointer; border-radius: 6px; width: 100%; text-align: center; font-weight: 600;" title="${t('tip_reset_solo')}">
             ${t('btn_reset_solo')}
           </button>
         </div>
-
-        <!-- 🏃 戰鬥自動走位設定 -->
-        <div class="ro-h-row-group">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span class="ro-h-label" title="${t('auto_movement_tip')}">${t('auto_movement')}</span>
-            <label class="ro-h-switch">
-              <input type="checkbox" id="ro-h-auto-movement" ${config.autoMovement !== false ? 'checked' : ''}>
-              <span class="ro-h-slider"></span>
-            </label>
-          </div>
-          <div id="ro-h-movement-sub" style="display: ${config.autoMovement !== false ? 'block' : 'none'}; font-size: 11px; margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.08); padding-top: 4px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-              <span style="color: #cbd5e1;">${t('movement_mode')}</span>
-              <select class="ro-h-select" id="ro-h-movement-mode" style="width: 155px; font-size: 11px; padding: 2px 4px;">
-                <option value="smart_loot" ${config.movementMode === "smart_loot" ? "selected" : ""}>${t('mode_smart_loot')}</option>
-                <option value="orbital" ${config.movementMode === "orbital" ? "selected" : ""}>${t('mode_orbital')}</option>
-                <option value="stationary_defense" ${config.movementMode === "stationary_defense" ? "selected" : ""}>${t('mode_stationary_defense')}</option>
-              </select>
-            </div>
-            <div id="ro-h-kiting-radius-row" style="display: ${config.movementMode === 'orbital' ? 'flex' : 'none'}; align-items: center; justify-content: space-between;">
-              <span style="color: #94a3b8;" title="${t('kiting_radius_tip')}">${t('kiting_radius')}</span>
-              <div style="display: flex; align-items: center; gap: 4px;">
-                <input type="range" id="ro-h-kiting-radius" min="100" max="1000" step="20" value="${config.kitingRadius || 800}" style="width: 85px; cursor: pointer;">
-                <span id="ro-h-kiting-radius-val" style="color: #38bdf8; font-weight: 600; width: 48px; text-align: right;">${config.kitingRadius || 800}px</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="ro-h-row">
-          <span class="ro-h-label">${t('auto_pick_card')}</span>
-          <label class="ro-h-switch">
-            <input type="checkbox" id="ro-h-pick-card" ${config.autoPickCard ? 'checked' : ''}>
-            <span class="ro-h-slider"></span>
-          </label>
-        </div>
-
-        <!-- 智慧重刷與隱藏選卡介面功能已依需求移除以減少冗餘與錯誤可能 -->
-
-        <div class="ro-h-row">
-          <span class="ro-h-label">${t('pick_delay')}</span>
-          <input type="number" class="ro-h-input" id="ro-h-delay" value="${config.pickDelayMs}" min="1200" max="3500" step="50" style="width: 70px; text-align: right;" title="防反作弊偵測安全推薦 ≥1300ms">
-        </div>
-
-        <!-- 🎁 自動組隊分寶 (Loot Roll) -->
         <div class="ro-h-row-group">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span class="ro-h-label">${t('auto_loot_roll')}</span>
@@ -11849,13 +12309,7 @@
           </div>
         </div>
 
-        <div class="ro-h-row">
-          <span class="ro-h-label">${t('auto_restart')}</span>
-          <label class="ro-h-switch">
-            <input type="checkbox" id="ro-h-restart" ${config.autoRestart ? 'checked' : ''}>
-            <span class="ro-h-slider"></span>
-          </label>
-        </div>
+        </details>
 
         <button class="ro-h-btn-test" id="ro-h-test-btn" style="display: none;" title="立即強制觸發一次選卡檢驗與特權診斷">
           ${t('test_btn')}
@@ -11966,8 +12420,17 @@
       };
     }
 
+    // 折疊時將同一個狀態列移至標題下方，展開時還原到內容區。
+    const statusBox = statusTextEl.closest('.ro-h-status-box');
+    function syncStatusPosition() {
+      if (config.minimized) bodyEl.before(statusBox);
+      else bodyEl.prepend(statusBox);
+    }
+    syncStatusPosition();
+
     minBtn.onclick = () => {
       config.minimized = !config.minimized;
+      syncStatusPosition();
       bodyEl.style.display = config.minimized ? 'none' : 'flex';
       minBtn.textContent = config.minimized ? '＋' : '—';
       saveConfig();
@@ -12218,6 +12681,53 @@
 
     pickCb.onchange = () => { config.autoPickCard = pickCb.checked; saveConfig(); };
     // 隱藏選卡與智慧重刷綁定已移除
+    const previewToggle = document.getElementById('ro-h-sale-preview');
+    const previewOptions = document.getElementById('ro-h-sale-options');
+    if (previewToggle && previewOptions) {
+      const execute = document.getElementById('ro-h-sale-execute');
+      const warning = document.getElementById('ro-h-sale-warning');
+      const renderSaleMode = () => {
+        warning.hidden = execute.value !== 'sell';
+        warning.nextElementSibling.hidden = execute.value === 'sell';
+        previewToggle.closest('.ro-h-row').querySelector('.ro-h-label').textContent =
+          execute.value === 'sell' ? '自動販賣（單人）' : '自動販賣預覽（單人）';
+      };
+      renderSaleMode();
+      execute.onchange = event => {
+        event.stopPropagation();
+        config.saleExecute = execute.value === 'sell';
+        if (salePreview && !salePreview.done) {
+          salePreview.execute = false;
+          if (salePreview.order) salePreview.order.stopped = '販賣模式已變更';
+          updateStatus('新模式下次回城生效');
+        }
+        renderSaleMode();
+        saveConfig();
+      };
+      previewToggle.onchange = () => {
+        if (!previewToggle.checked) {
+          execute.value = 'preview';
+          config.saleExecute = false;
+          renderSaleMode();
+        }
+        config.salePreviewEnabled = previewToggle.checked;
+        previewOptions.hidden = !previewToggle.checked;
+        salePreview = null;
+        saveConfig();
+      };
+      previewOptions.onchange = () => {
+        if (salePreview?.order) {
+          salePreview.order.stopped = '販賣品質已變更';
+          for (const el of previewOptions.querySelectorAll('input[value]')) {
+            el.checked = salePreview.order.ids.includes(Number(el.value));
+          }
+          return;
+        }
+        config.previewQualities = [...previewOptions.querySelectorAll('input:checked')].map(el => Number(el.value));
+        if (salePreview?.entered && !salePreview.done) salePreview = { entered: true, deadline: performance.now() + 5000 };
+        saveConfig();
+      };
+    }
     restartCb.onchange = () => { config.autoRestart = restartCb.checked; saveConfig(); };
 
     const lootRollCb = document.getElementById('ro-h-loot-roll');

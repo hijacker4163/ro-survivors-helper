@@ -5,7 +5,7 @@
 <div align="center">
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-請兔子喝杯咖啡-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/martianrabbit)
-[![Version](https://img.shields.io/badge/Version-2.0.18-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
+[![Version](https://img.shields.io/badge/Version-2.0.19-blue.svg?style=for-the-badge)](https://github.com/hijacker4163/ro-survivors-helper)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 **🐰 位於南半球從火星下來的兔子程式員 (Martian Rabbit) 精心打造 🚀**  
@@ -13,6 +13,26 @@
 👉 **[點此贊助請喝咖啡 (Ko-fi)](https://ko-fi.com/martianrabbit)**
 
 </div>
+
+---
+
+## 🚀 v2.0.19 (2026-12-15) - 台版單人自動販賣、關卡配置入口上移與設定面板分組
+
+### 台版單人自動販賣
+
+- 在「遊戲自動功能」開啟販賣後，助手會在大廳就緒後前往礦石商人。去程及返回遠征隊長時，若落點附近有其他玩家，助手會改用鍵盤移動。
+- 功能預設關閉。啟用後預設為「僅預覽」，顯示可售件數並等待手動關店。兩種模式在可售件數為 0 時都會自動關店。
+- **「自動出售並關店」會實際出售勾選品質的所有可售裝備，不限 Tier，交易無法復原。** 預設勾選普通與優良，排除已插卡、精煉或升星的裝備。
+- 出售前核對品質、件數、報價及史詩／傳說警告。確認點數入帳且可售件數歸零後自動關店。若明細不符或無法確認入帳，助手會停止交易並提示手動核對。
+
+🙏 感謝 [@toby-0820](https://github.com/toby-0820) 在 [PR #6](https://github.com/hijacker4163/ro-survivors-helper/pull/6) 與 [PR #7](https://github.com/hijacker4163/ro-survivors-helper/pull/7) 提出自動販賣的構想，並提供販賣流程與 NPC 尋路的實作供本版參考。
+
+### 設定面板
+
+- 將關卡配置按鈕與摘要移到面板上方。點選摘要或「配置」即可調整關卡、周目、升級模式與難度。
+- 將設定分成「系統與背景輔助」、「遊戲自動功能」及「組隊系統與分寶」三個可摺疊區塊。
+- 預設展開「遊戲自動功能」並收合「系統與背景輔助」。啟用組隊時，「組隊系統與分寶」也會自動展開。
+- 折疊助手面板後，標題下方仍會顯示即時狀態。
 
 ---
 
