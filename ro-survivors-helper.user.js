@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.21.0
+// @version      2.0.21.1
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11917,6 +11917,7 @@
           </label>
         </div>
 
+        <div class="ro-h-row-group"><div>目標掉落自動選關</div><input type="text" id="ro-target-drop" placeholder="輸入目標裝備名稱" value="${config.targetDrop||''}" style="width:100%"><div id="ro-target-stage"></div></div>
         <!-- 👥 組隊功能 (求穩整合版) -->
         <div class="ro-h-row-group">
           <div style="display: flex; justify-content: space-between; align-items: center;">
