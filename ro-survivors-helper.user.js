@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.65
+// @version      2.0.18.66
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1252,7 +1252,7 @@
   const I18N = {
     zh: {
       title: 'RO Survivors 控制中心',
-      status_title: '狀態:',
+      status_title: '尋寶率試算: 見配置 | 狀態:',
       status_running: '控制中心運作中...',
       status_standby: '待命中',
       btn_start: '▶️ 啟動運作',
