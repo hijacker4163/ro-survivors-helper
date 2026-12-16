@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.8
+// @version      2.0.20.9
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -9736,6 +9736,8 @@
     // 分流為一轉與二轉技能清單
     const baseSkills = [];
     const advSkills = [];
+    const firstSkills = [];
+    const secondSkills = [];
 
     allSkills.forEach(skill => {
       if (skill.id === 'basic_attack') {
@@ -9745,6 +9747,8 @@
         advSkills.push(skill);
       } else {
         baseSkills.push(skill);
+        if (baseJob && baseJob.base && JOB_DATABASE[baseJob.base] && JOB_DATABASE[baseJob.base].skills.some(s=>s.name===skill.name)) firstSkills.push(skill);
+        else secondSkills.push(skill);
       }
     });
 
