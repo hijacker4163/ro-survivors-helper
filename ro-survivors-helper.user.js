@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.60
+// @version      2.0.18.61
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4642,15 +4642,15 @@
   let upgradeDoneThisLobby = false;
   function upgradeTick() {
     if (!config.autoUpgradeEnabled || !config.enabled || upgradeDoneThisLobby) return false;
-    const bagText = document.body.innerText || '';
-    const bagMatch = bagText.match(/(\d+)\s*\/\s*250/);
+    const bagEl = document.querySelector('#lobby-bag, .bag-count, [class*=bag]');
+    const bagMatch = (bagEl?.innerText || '').match(/(\d+)\s*\/\s*250/);
     const bagCount = bagMatch ? Number(bagMatch[1]) : 0;
     if (bagCount <= (config.autoUpgradeCount || 200)) return false;
     const prompt = document.getElementById('lobby-prompt');
     const visible = el => el && el.offsetParent !== null;
     // Open blacksmith when prompt shows
     if (visible(prompt) && /和鐵匠說話/.test(prompt.innerText)) { prompt.click(); return true; }
-    const title = [...document.querySelectorAll('*')].find(e => /鐵匠忽克連 · 精煉/.test(e.textContent||'') && e.children.length===0);
+    const title = document.querySelector('.shop-window .ro-title, .npc-window .ro-title');
     if (!title) {
       const npc = [...document.querySelectorAll('#lobby-labels .lobby-name.npc')].find(e => visible(e) && /鐵匠/.test(e.innerText));
       if (npc) { npc.click(); return true; }
