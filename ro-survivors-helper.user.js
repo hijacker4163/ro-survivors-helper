@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.70
+// @version      2.0.18.71
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -3457,7 +3457,7 @@
       showToast('⚠️ 大廳卡死逾 4 分鐘，正在重新整理網頁...', 3000);
       lobbyIdleStartAt = now + 60000; // 防連鎖重複呼叫
       setTimeout(() => {
-        location.reload();
+        if (typeof setEnabled === 'function') { setEnabled(false); setTimeout(() => setEnabled(true), 1000); } else { location.reload(); }
       }, 500);
       return true;
     }
@@ -10501,7 +10501,7 @@
         </div>
 
         <div class="ro-diff-footer">
-          <label style="display:block">自動開始若卡住 <input type="number" id="ro-relogin-stuck" value="${config.autoReloginStuckMin||0}" min="0" style="width:60px"> 分鐘，重新登入（0=關閉）</label>
+          <label style="display:block">超過 <input type="number" id="ro-relogin-stuck" value="${config.autoReloginStuckMin||0}" min="0" style="width:60px"> 分鐘，若沒有動作就重新啟動運作（0=關閉）</label>
           <label style="display:block">超過 <input type="number" id="ro-pick-timeout" value="${config.autoPickTimeoutMin||0}" min="0" style="width:60px"> 分鐘以後，變自動選卡（選最高分）（0=關閉）</label>
           <button class="ro-diff-btn-save" id="ro-diff-save-btn">💾 ${isEn ? 'Save & Close' : '儲存並關閉'}</button>
         </div>
