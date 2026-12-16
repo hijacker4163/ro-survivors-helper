@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.1
+// @version      2.0.20.2
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4418,7 +4418,7 @@
     const q = (document.getElementById('ro-keep-search')?.value || '').trim();
     const list = document.getElementById('ro-keep-list');
     if (!list || !slot) return;
-    const partSel=document.getElementById('ro-keep-part')?.value||'全部部位'; const partMap={'全部部位':['法杖','短劍','書本','弓','拳刃','拳套','鈍器','劍','斧','槍','樂器','鞭子','其他武器','盾牌','頭部','護甲','披肩','鞋子','飾品'],'全部武器':['法杖','短劍','書本','弓','拳刃','拳套','鈍器','劍','斧','槍','樂器','鞭子','其他武器'],'法杖':['法杖'],'短劍':['短劍'],'書本':['書本'],'弓':['弓'],'拳刃':['拳刃'],'拳套':['拳套'],'鈍器':['鈍器'],'單手劍':['劍'],'雙手劍':['劍'],'頭飾（上）':['頭部'],'頭飾（中）':['頭部'],'頭飾（下）':['頭部'],'衣服':['護甲'],'盾牌':['盾牌'],'披肩':['披肩'],'鞋子':['鞋子'],'飾品':['飾品']}; const parts=partMap[partSel]||['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'];
+    const partSel=document.getElementById('ro-keep-part')?.value||'全部部位'; const partMap={'全部部位':['法杖','短劍','書本','弓','拳刃','拳套','鈍器','單手劍','雙手劍','單手斧','單手槍','手槍','步槍','霰彈槍','手裏劍','樂器','鞭子','其他武器','盾牌','頭飾（上）','頭飾（中）','頭飾（下）','衣服','披肩','鞋子','飾品'],'全部武器':['法杖','短劍','書本','弓','拳刃','拳套','鈍器','單手劍','雙手劍','單手斧','單手槍','手槍','步槍','霰彈槍','手裏劍','樂器','鞭子','其他武器'],'法杖':['法杖'],'短劍':['短劍'],'書本':['書本'],'弓':['弓'],'拳刃':['拳刃'],'拳套':['拳套'],'鈍器':['鈍器'],'單手劍':['單手劍'],'雙手劍':['雙手劍'],'頭飾（上）':['頭飾（上）'],'頭飾（中）':['頭飾（中）'],'頭飾（下）':['頭飾（下）'],'衣服':['衣服'],'盾牌':['盾牌'],'披肩':['披肩'],'鞋子':['鞋子'],'飾品':['飾品']}; const parts=partMap[partSel]||['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'];
     config.autoSellKeepSlotFilters = parts;
     saveConfig();
     if (!parts.length) { list.innerHTML = '<div>請勾選部位分類</div>'; return; }
