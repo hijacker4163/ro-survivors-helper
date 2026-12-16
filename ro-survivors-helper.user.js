@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.19.2
+// @version      2.0.19.3
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4418,7 +4418,7 @@
     const q = (document.getElementById('ro-keep-search')?.value || '').trim();
     const list = document.getElementById('ro-keep-list');
     if (!list || !slot) return;
-    const parts = [...document.querySelectorAll('[data-keep-slot-filter]:checked')].map(i => i.dataset.keepSlotFilter);
+    const partSel=document.getElementById('ro-keep-part')?.value||'全部部位'; const partMap={'全部部位':['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'],'全部武器':['武器'],'法杖':['武器'],'短劍':['武器'],'書本':['武器'],'弓':['武器'],'拳刃':['武器'],'拳套':['武器'],'鈍器':['武器'],'單手劍':['武器'],'雙手劍':['武器'],'頭飾（上）':['頭部'],'頭飾（中）':['頭部'],'頭飾（下）':['頭部'],'衣服':['護甲'],'盾牌':['盾牌'],'披肩':['披肩'],'鞋子':['鞋子'],'飾品':['飾品']}; const parts=partMap[partSel]||['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'];
     config.autoSellKeepSlotFilters = parts;
     saveConfig();
     if (!parts.length) { list.innerHTML = '<div>請勾選部位分類</div>'; return; }
@@ -4441,7 +4441,7 @@
       document.querySelectorAll('[data-job-group]').forEach(g=>{ g.style.display=(e.target.value==='全職業'||g.dataset.jobGroup===e.target.value)?'':'none'; });
       renderKeepEquipList();
     }
-    if (e.target.matches?.('[data-keep-slot-filter]')) renderKeepEquipList();
+    if (['ro-keep-part','ro-keep-level','ro-keep-diff'].includes(e.target.id)) renderKeepEquipList();
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'ro-keep-search') renderKeepEquipList();
