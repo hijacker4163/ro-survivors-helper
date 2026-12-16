@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.78
+// @version      2.0.18.79
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11992,7 +11992,7 @@
             </select>
           </label>
           <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備</label>
-          <div>名稱數值（單選，名稱括號須為此數值）：<select id="ro-keep-name-stat" style="background:#ffffff;color:#182945;padding:4px"><option value="">不限</option>${['STR+8','AGI+8','VIT+8','INT+8','DEX+8','LUK+8','暴擊率+8%','急速+8','範圍+8%','穿透率+8%','HP+40','護甲+3.2','移動速度+8%','閃避+8%'].map(st=>`<option value="${st}" ${config.autoSellKeepNameStat===st?'selected':''}>${st}</option>`).join('')}</select></div>
+          <div>名稱數值（單選，名稱括號須為此數值）：<select id="ro-keep-name-stat" style="background:#ffffff;color:#182945;padding:4px"><option value="">不限</option>${['STR+8','AGI+8','VIT+8','INT+8','DEX+8','LUK+8','暴擊率+8%','急速+8','範圍+8%','穿透率+8%','HP+40','護甲+3.2','移動速度+8%','閃避+8%','阿修羅霸凰拳','猛龍誇強','連環全身掌','蓄氣','彈指神通','十字驅魔攻擊','光耀之堂','聖之祈福','水元素領域','火元素領域','地震術','崩裂術','隨機技能','艾斯麻','艾斯提','艾斯敦','火柱攻擊','怒雷強擊','隕石術','雷鳴術','暴風雪','霜凍之術','破格一擊'].map(st=>`<option value="${st}" ${config.autoSellKeepNameStat===st?'selected':''}>${st}</option>`).join('')}</select></div>
           <div>隨機詞綴（複選，帶此詞綴不賣）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st => `<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st) ? 'checked' : ''}>${st}</label>`).join(' ')}</div>
           <div>保留裝備：先選部位，再選 Tier 與數值，可搜尋勾選</div>
           <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${Object.keys(KEEP_EQUIP_CATALOG).map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
