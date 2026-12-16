@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.22.5
+// @version      2.0.22.6
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4475,7 +4475,7 @@
     if (['ro-keep-part','ro-keep-level','ro-keep-diff'].includes(e.target.id)) renderKeepEquipList();
   });
   document.addEventListener('input', e => {
-    if (e.target.id === 'ro-target-drop') { config.targetDrop=e.target.value.trim(); saveConfig(); const el=document.getElementById('ro-target-stage'); if(el) el.textContent=(DROP_STAGE_MAP[config.targetDrop]||[]).join('、')||'無掉落資料'; }
+    if (e.target.id === 'ro-target-drop') { config.targetDrop=e.target.value.trim().replace(/^\[[^\]]+\]\s*/,'').split(' [')[0]; saveConfig(); const el=document.getElementById('ro-target-stage'); if(el) el.textContent=(DROP_STAGE_MAP[config.targetDrop]||[]).join('、')||'無掉落資料'; }
     if (e.target.id === 'ro-keep-search') renderKeepEquipList();
   });
   document.addEventListener('change', e => {
