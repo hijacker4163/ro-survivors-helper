@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.19.4
+// @version      2.0.19.5
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4438,7 +4438,7 @@
   }
   document.addEventListener('change', e => {
     if (e.target.id === 'ro-keep-slot') { const c=document.getElementById('ro-keep-cascade'); if(c) c.style.display='';
-      document.querySelectorAll('[data-job-group]').forEach(g=>{ g.style.display=(e.target.value==='全職業'||g.dataset.jobGroup===e.target.value)?'':'none'; });
+      document.querySelectorAll('[data-job-group]').forEach(g=>{ const routeMap={'全部職業':null,'劍士':'劍士','巫師／咒術':'魔法師','賢者／元素使':'魔法師','獵人／遊俠':'弓箭手','詩人／舞孃':'弓箭手','祭司／大主教':'服事','武道家／修羅':'服事','服事（一轉）':'服事','刺客／斬首':'盜賊','流氓／魅影':'盜賊','商人':'商人','拳聖／拳皇':'跆拳少年','悟靈／獵靈':'跆拳少年','跆拳（一轉）':'跆拳少年','忍者':'忍者','神槍手':'神槍手','超初':'超級初心者'}; const want=routeMap[e.target.value]; g.style.display=(!want||g.dataset.jobGroup===want)?'':'none'; });
       renderKeepEquipList();
     }
     if (['ro-keep-part','ro-keep-level','ro-keep-diff'].includes(e.target.id)) renderKeepEquipList();
