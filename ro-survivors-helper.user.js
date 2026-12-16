@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.9
+// @version      2.0.21.0
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -9794,6 +9794,7 @@
           <button type="button" class="ro-modal-tab-btn" data-tab="base" aria-pressed="false">
             ${baseJob.icon} ${isEn ? (baseJob.name || '1st Class') : (baseJob.base?'二轉：':'一轉：') + baseJob.name.split(' (')[0]} (${baseSkills.length})
           </button>
+          ${baseJob.base ? `<button type="button" class="ro-modal-tab-btn" data-tab="first" aria-pressed="false">🌱 一轉：${JOB_DATABASE[baseJob.base].name.split(' (')[0]} (${firstSkills.length})</button>` : ''}
           <button type="button" class="ro-modal-tab-btn" data-tab="all" aria-pressed="false">
             📑 ${isEn ? 'All Skills' : '全部技能'} (${allSkills.length})
           </button>
@@ -9808,6 +9809,10 @@
         <div class="ro-tab-pane ro-tab-base" style="display: none; flex-direction: column; gap: 8px;">
           <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : (baseJob.base?'繼承技能':'一轉繼承基礎技能')}</div>
           ${baseSkills.map(renderSkillRow).join('')}
+        </div>
+        <div class="ro-tab-pane ro-tab-first" style="display: none; flex-direction: column; gap: 8px;">
+          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 2px 4px;">🌱 一轉繼承基礎技能</div>
+          ${firstSkills.map(renderSkillRow).join('')}
         </div>
         <div class="ro-tab-pane ro-tab-all" style="display: none; flex-direction: column; gap: 8px;">
           <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : (baseJob.base?'三轉專屬進階技能':'二轉專屬進階技能')}</div>
