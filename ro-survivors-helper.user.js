@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.3
+// @version      2.0.20.4
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -1596,7 +1596,7 @@
 
   const JOB_DATABASE = {
     arch_bishop: { name: '大主教', icon: '⭐', base: 'priest', skills: [{ id: 'adoramus', name: '讚頌', en: 'Adoramus', desc: '' }, { id: 'lauda_ramus', name: '讚美詩', en: 'Lauda Ramus', desc: '' }, { id: 'judex', name: '審判之光', en: 'Judex Ray', desc: '' }, { id: 'oratio', name: '神聖祈禱', en: 'Holy Oratio', desc: '' }, { id: 'epiclesis', name: '聖樹降臨', en: 'Epiclesis Tree', desc: '' }, { id: 'highness_heal', name: '至高治癒', en: 'Highness Heal', desc: '' }] },
-    genetic: { name: '基因學者', icon: '⭐', base: 'alchemist', skills: [{ id: 'cart_cannon', name: '推車砲', en: 'Cart Cannon', desc: '' }, { id: 'cart_tornado', name: '推車龍捲風', en: 'Cart Tornado', desc: '' }, { id: 'hells_plant', name: '地獄之花', en: 'Hell's Plant', desc: '' }, { id: 'mandragora_howl', name: '曼陀羅之嚎', en: 'Howling of Mandragora', desc: '' }, { id: 'spore_explosion', name: '孢子爆炸', en: 'Spore Explosion', desc: '' }, { id: 'acid_demonstration', name: '強酸火煙瓶', en: 'Acid Demonstration', desc: '' }] },
+    genetic: { name: '基因學者', icon: '⭐', base: 'alchemist', skills: [{ id: 'cart_cannon', name: '推車砲', en: 'Cart Cannon', desc: '' }, { id: 'cart_tornado', name: '推車龍捲風', en: 'Cart Tornado', desc: '' }, { id: 'hells_plant', name: '地獄之花', en: 'Hells Plant', desc: '' }, { id: 'mandragora_howl', name: '曼陀羅之嚎', en: 'Howling of Mandragora', desc: '' }, { id: 'spore_explosion', name: '孢子爆炸', en: 'Spore Explosion', desc: '' }, { id: 'acid_demonstration', name: '強酸火煙瓶', en: 'Acid Demonstration', desc: '' }] },
     guillotine_cross: { name: '十字斬首者', icon: '⭐', base: 'assassin', skills: [{ id: 'rolling_cutter', name: '迴旋斬', en: 'Rolling Cutter', desc: '' }, { id: 'cross_ripper_slasher', name: '十字撕裂斬', en: 'Cross Ripper Slasher', desc: '' }, { id: 'cross_impact', name: '十字衝擊', en: 'Cross Impact', desc: '' }, { id: 'dark_claw', name: '暗黑之爪', en: 'Dark Claw', desc: '' }, { id: 'poison_smoke', name: '毒霧', en: 'Poison Smoke', desc: '' }, { id: 'hallucination_walk', name: '幻覺步', en: 'Hallucination Walk', desc: '' }] },
     kagerou_rank3: { name: '影狼／朧（三轉）', icon: '⭐', base: 'ninja', skills: [{ id: 'swirling_petal', name: '風魔花亂', en: 'Swirling Petal', desc: '' }, { id: 'spirit_charm', name: '符咒・炎天', en: 'Spirit Charm', desc: '' }, { id: 'kunai_explosion', name: '爆裂苦無', en: 'Kunai Explosion', desc: '' }, { id: 'kunai_splash', name: '八方苦無', en: 'Kunai Splash', desc: '' }, { id: 'cross_slash', name: '十字斬', en: 'Cross Slash', desc: '' }, { id: 'shadow_warrior', name: '影武者', en: 'Shadow Warrior', desc: '' }] },
     mechanic: { name: '機械工匠', icon: '⭐', base: 'blacksmith', skills: [{ id: 'arms_cannon', name: '臂砲', en: 'Arm Cannon', desc: '' }, { id: 'cold_slower', name: '冷凍彈', en: 'Cold Slower', desc: '' }, { id: 'flame_launcher', name: '火焰噴射器', en: 'Flame Launcher', desc: '' }, { id: 'neutral_barrier', name: '中立屏障', en: 'Neutral Barrier', desc: '' }, { id: 'silver_sniper', name: '自走砲台：銀色狙擊手', en: 'FAW Silver Sniper', desc: '' }, { id: 'vulcan_arm', name: '機關砲臂', en: 'Vulcan Arm', desc: '' }] },
