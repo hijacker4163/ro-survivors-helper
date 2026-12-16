@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.6
+// @version      2.0.20.7
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -2468,12 +2468,14 @@
     });
 
     // 3. 加入一轉基礎職業的技能 (例如法師的火箭/冰箭/雷擊等)
-    (baseJob.skills || []).forEach(s => {
+    const chain=[baseJob]; let cur=baseJob;
+    while(cur.base && JOB_DATABASE[cur.base]){ cur=JOB_DATABASE[cur.base]; chain.push(cur); }
+    chain.forEach(bj => (bj.skills || []).forEach(s => {
       if (s.id !== "basic_attack" && !seenNames.has(s.name)) {
         seenNames.add(s.name);
         combined.push(s);
       }
-    });
+    }));
 
     return combined;
   }
