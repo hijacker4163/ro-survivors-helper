@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.18.62
+// @version      2.0.18.63
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4680,6 +4680,9 @@
     }
     return false;
   }
+
+
+  // Fanwiki features v2.0.18.63: set keep, GS display, discovery display (settings)
 
   function merchantTick() {
     if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
