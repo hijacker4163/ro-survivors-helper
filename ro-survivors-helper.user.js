@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.21.7
+// @version      2.0.21.8
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -10203,7 +10203,7 @@
         </div>
 
         <div class="ro-diff-body">
-          <div style="margin-top: 10px;"><div class="ro-diff-section-title" style="margin-bottom: 6px;"><span>🎯 目標掉落職業</span></div><select class="ro-diff-select-input" id="ro-target-job"><option value="">🎯 選擇職業</option>${Object.keys(DROP_CATEGORY_MAP).sort().map(n=>`<option value="${n}">${n}</option>`).join('')}</select></div>
+          <div style="margin-top: 10px;"><div class="ro-diff-section-title" style="margin-bottom: 6px;"><span>🎯 目標掉落職業</span></div><select class="ro-diff-select-input" id="ro-target-job"><option value="">🎯 選擇職業</option>${Object.keys(DROP_CATEGORY_MAP).sort().map(n=>`<option value="${n}">${({'acolyte':'服事','archer':'弓箭手','assassin':'刺客','bard':'詩人/舞孃','gunslinger':'神槍手','mage':'魔法師','merchant':'商人','monk':'武僧','ninja':'忍者','priest':'祭司','sage':'賢者','star_gladiator':'拳聖','swordsman':'劍士','taekwon':'跆拳','thief':'盜賊'}[n]||n)}</option>`).join('')}</select></div>
 <div style="margin-top: 10px;"><div class="ro-diff-section-title" style="margin-bottom: 6px;"><span>🎯 目標掉落類型</span></div><select class="ro-diff-select-input" id="ro-target-type"><option value="">🎯 裝備/卡片</option><option>裝備</option><option>卡片</option></select></div>
 <div style="margin-top: 10px;"><div class="ro-diff-section-title" style="margin-bottom: 6px;"><span>🎯 目標掉落 (台版 HANS 專屬)</span></div><select class="ro-diff-select-input" id="ro-target-drop"><option value="">🎯 選擇目標裝備/卡片</option></select><div id="ro-target-stage"></div></div>
           <!-- 1. 目標挑戰關卡與台版周目選擇 -->
