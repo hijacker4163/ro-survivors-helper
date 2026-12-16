@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.21.3
+// @version      2.0.21.5
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -10196,6 +10196,7 @@
         </div>
 
         <div class="ro-diff-body">
+          <div style="margin-top: 10px;"><div class="ro-diff-section-title" style="margin-bottom: 6px;"><span>🎯 目標掉落 (台版 HANS 專屬)</span></div><select class="ro-diff-select-input" id="ro-target-drop"><option value="">🎯 選擇目標裝備/卡片</option>${Object.keys(DROP_STAGE_MAP).sort().map(n=>`<option value="${n}" ${config.targetDrop===n?'selected':''}>${n}</option>`).join('')}</select><div id="ro-target-stage">${(DROP_STAGE_MAP[config.targetDrop]||[]).join('、')}</div></div>
           <!-- 1. 目標挑戰關卡與台版周目選擇 -->
           <div>
             <div class="ro-diff-section-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
