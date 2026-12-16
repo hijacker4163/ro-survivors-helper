@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.7
+// @version      2.0.20.8
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -9785,10 +9785,10 @@
       tabsHeaderHtml = `
         <div class="ro-modal-tabs">
           <button type="button" class="ro-modal-tab-btn active" data-tab="adv" aria-pressed="true">
-            ${job.icon} ${isEn ? (job.name || '2nd Class') : '二轉：' + job.name.split(' (')[0]} (${advSkills.length})
+            ${job.icon} ${isEn ? (job.name || '2nd Class') : (baseJob.base?'三轉：':'二轉：') + job.name.split(' (')[0]} (${advSkills.length})
           </button>
           <button type="button" class="ro-modal-tab-btn" data-tab="base" aria-pressed="false">
-            ${baseJob.icon} ${isEn ? (baseJob.name || '1st Class') : '一轉：' + baseJob.name.split(' (')[0]} (${baseSkills.length})
+            ${baseJob.icon} ${isEn ? (baseJob.name || '1st Class') : (baseJob.base?'二轉：':'一轉：') + baseJob.name.split(' (')[0]} (${baseSkills.length})
           </button>
           <button type="button" class="ro-modal-tab-btn" data-tab="all" aria-pressed="false">
             📑 ${isEn ? 'All Skills' : '全部技能'} (${allSkills.length})
@@ -9798,17 +9798,17 @@
 
       skillsHtml = `
         <div class="ro-tab-pane ro-tab-adv" style="display: flex; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : (baseJob.base?'三轉專屬進階技能':'二轉專屬進階技能')}</div>
           ${advSkills.map(renderSkillRow).join('')}
         </div>
         <div class="ro-tab-pane ro-tab-base" style="display: none; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 2px 4px;">🌱 ${isEn ? '1st Class Basic Skills' : (baseJob.base?'繼承技能':'一轉繼承基礎技能')}</div>
           ${baseSkills.map(renderSkillRow).join('')}
         </div>
         <div class="ro-tab-pane ro-tab-all" style="display: none; flex-direction: column; gap: 8px;">
-          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : '二轉專屬進階技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #23677a; padding: 2px 4px;">⚡ ${isEn ? '2nd Class Advanced Skills' : (baseJob.base?'三轉專屬進階技能':'二轉專屬進階技能')}</div>
           ${advSkills.map(renderSkillRow).join('')}
-          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 6px 4px 2px; border-top: 1px dashed #c7d3e3; margin-top: 6px;">🌱 ${isEn ? '1st Class Basic Skills' : '一轉繼承基礎技能'}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #69469b; padding: 6px 4px 2px; border-top: 1px dashed #c7d3e3; margin-top: 6px;">🌱 ${isEn ? '1st Class Basic Skills' : (baseJob.base?'繼承技能':'一轉繼承基礎技能')}</div>
           ${baseSkills.map(renderSkillRow).join('')}
         </div>
       `;
