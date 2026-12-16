@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.20.5
+// @version      2.0.20.6
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -9887,6 +9887,13 @@
               ].map(([k, name]) => {
                 const isSel = config.selectedJob === k;
                 return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#69469b' : '#c7d3e3'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : '#edf3f9'}; color: ${isSel ? '#704098' : '#344b68'}; text-align: center; white-space: nowrap;">${name}</button>`;
+              }).join('')}
+            </div>
+            <div style="font-size: 10.5px; font-weight: 700; color: #b45309; margin: 10px 0 6px;">🌟 三轉進階職業</div>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+              ${[['arch_bishop', '⭐ 大主教'], ['genetic', '⭐ 基因學者'], ['guillotine_cross', '⭐ 十字斬首者'], ['kagerou_rank3', '⭐ 影狼／朧（三轉）'], ['mechanic', '⭐ 機械工匠'], ['minstrel', '⭐ 宮廷樂師／浪姬舞者'], ['ranger', '⭐ 遊俠'], ['rebellion_rank3', '⭐ 叛亂者'], ['royal_guard', '⭐ 皇家禁衛隊'], ['rune_knight', '⭐ 盧恩騎士'], ['shadow_chaser', '⭐ 魅影追蹤者'], ['sorcerer', '⭐ 元素使'], ['soul_reaper', '⭐ 獵靈士'], ['star_emperor', '⭐ 拳皇'], ['sura', '⭐ 修羅'], ['warlock', '⭐ 咒術士']].map(([k, name]) => {
+                const isSel = config.selectedJob === k;
+                return `<button type="button" class="ro-modal-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 6px; border: 1px solid ${isSel ? '#b45309' : '#c7d3e3'}; background: ${isSel ? 'rgba(245,158,11,0.25)' : '#edf3f9'}; color: ${isSel ? '#b45309' : '#344b68'}; text-align: center; white-space: nowrap;">${name}</button>`;
               }).join('')}
             </div>
           </div>
