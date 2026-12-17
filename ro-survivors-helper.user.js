@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.2
+// @version      2.0.24.3
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4607,7 +4607,7 @@
               const keepStats = config.autoSellKeepStats || [];
               const keepNames = (config.autoSellKeepNames || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
               const nameStat = config.autoSellKeepNameStat || '';
-              const nameStats=config.autoSellKeepNameStats||(nameStat?[nameStat]:[]); const keepByNameStat = nameStats.length===0 || nameStats.every(st=>detailText.includes('('+st)||detailText.includes('（'+st)||detailText.includes(st+' '));
+              const nameStats=config.autoSellKeepNameStats||(nameStat?[nameStat]:[]); const keepByNameStat = nameStats.length===0 || nameStats.some(st=>detailText.includes('('+st)||detailText.includes('（'+st)||detailText.includes(st+' '));
               const keepByStat = config.autoSellKeepEnabled !== false && keepByNameStat && keepStats.length > 0 && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
               const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
               if (!keepByStat && !keepByName) unprotectedIds.add(uid);
