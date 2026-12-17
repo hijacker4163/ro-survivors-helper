@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.5
+// @version      2.0.24.6
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -12071,7 +12071,7 @@
           </label>
           
           <div>先選職業，再選詞綴與裝備</div>
-          <div>名稱數值（複選）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<label><input type='checkbox' data-keep-name-stat='${st}' ${(config.autoSellKeepNameStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
+          <div>名稱數值 任一（可多選）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<label><input type='checkbox' data-keep-name-stat='${st}' ${(config.autoSellKeepNameStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
           <div>隨機詞綴（複選）：${['STR','AGI','VIT','INT','DEX','LUK','暴擊率','急速','範圍','穿透率','HP','護甲','移動速度','閃避'].map(st=>`<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
           <div>保留裝備：先選職業，再選裝備與技能詞綴</div>
           <select id="ro-keep-slot" style="background:#132337;color:white;padding:4px">${['全部職業','劍士','巫師／咒術','賢者／元素使','獵人／遊俠','詩人／舞孃','祭司／大主教','武道家／修羅','服事（一轉）','刺客／斬首','流氓／魅影','商人','拳聖／拳皇','悟靈／獵靈','跆拳（一轉）','忍者','神槍手','超初'].map(k=>`<option value="${k}">${k}</option>`).join('')}</select>
