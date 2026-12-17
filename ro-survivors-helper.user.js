@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.3
+// @version      2.0.24.4
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4610,7 +4610,7 @@
               const nameStats=config.autoSellKeepNameStats||(nameStat?[nameStat]:[]); const keepByNameStat = nameStats.length===0 || nameStats.some(st=>detailText.includes('('+st)||detailText.includes('（'+st)||detailText.includes(st+' '));
               const keepByStat = config.autoSellKeepEnabled !== false && keepByNameStat && keepStats.length > 0 && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
               const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
-              if (!keepByStat && !keepByName) unprotectedIds.add(uid);
+              const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0; const keepTierOk=!config.autoSellTier || itemTier>=config.autoSellTier; if (!((keepByStat||keepByName)&&keepTierOk)) unprotectedIds.add(uid);
             }
         }
         return unprotectedIds;
@@ -4671,7 +4671,7 @@
   function merchantTick() {
     if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
     const allowed = config.autoSellQualities;
-    const limit = config.autoSellTier;
+    const limit = 11; const keepTier = config.autoSellTier;
     const note = showSaleStatus;
     const stop = skipMerchantSale;
     const visible = saleElementVisible;
@@ -12063,10 +12063,10 @@
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
             ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}" ${config.autoSellQualities.includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
           </div>
-          <label>只賣以下等階（含）
+          <label>保留等階
             <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
-              <option value="">請選擇上限</option>
-              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + ' 以下</option>').join('')}
+              <option value="">全部等階</option>
+              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + '</option>').join('')}
             </select>
           </label>
           <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備</label>
