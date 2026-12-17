@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.4
+// @version      2.0.24.5
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -12063,13 +12063,13 @@
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
             ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}" ${config.autoSellQualities.includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
           </div>
-          <label>保留等階
+          <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備 等階
             <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
               <option value="">全部等階</option>
               ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + '</option>').join('')}
             </select>
           </label>
-          <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備</label>
+          
           <div>先選職業，再選詞綴與裝備</div>
           <div>名稱數值（複選）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<label><input type='checkbox' data-keep-name-stat='${st}' ${(config.autoSellKeepNameStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
           <div>隨機詞綴（複選）：${['STR','AGI','VIT','INT','DEX','LUK','暴擊率','急速','範圍','穿透率','HP','護甲','移動速度','閃避'].map(st=>`<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
