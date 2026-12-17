@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.7
+// @version      2.0.24.8
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -11847,6 +11847,10 @@
                 const isSel = config.selectedJob === k;
                 return `<button type="button" class="ro-job-chip-btn ${isSel ? 'active' : ''}" data-job="${k}" style="padding: 5px 4px; font-size: 11px; font-weight: 600; cursor: pointer; border-radius: 5px; border: 1px solid ${isSel ? '#a78bfa' : 'rgba(255,255,255,0.1)'}; background: ${isSel ? 'rgba(167, 139, 250, 0.25)' : 'rgba(15, 23, 42, 0.6)'}; color: ${isSel ? '#c084fc' : '#cbd5e1'}; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${name}</button>`;
               }).join('')}
+            </div>
+            <div style="font-size: 10px; font-weight: 700; color: #f59e0b; margin: 8px 0 5px;">🌟 三轉進階職業</div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;">
+              ${[['arch_bishop','⭐ 大主教'],['genetic','⭐ 基因學者'],['guillotine_cross','⭐ 十字斬首者'],['kagerou_rank3','⭐ 影狼／朧'],['mechanic','⭐ 機械工匠'],['minstrel','⭐ 宮廷樂師'],['ranger','⭐ 遊俠'],['rebellion_rank3','⭐ 叛亂者'],['royal_guard','⭐ 皇家禁衛隊'],['rune_knight','⭐ 盧恩騎士'],['shadow_chaser','⭐ 魅影追蹤者'],['sorcerer','⭐ 元素使'],['soul_reaper','⭐ 獵靈士'],['star_emperor','⭐ 拳皇'],['sura','⭐ 修羅'],['warlock','⭐ 咒術士']].map(([k,name])=>{const isSel=config.selectedJob===k;return `<button type="button" class="ro-job-chip-btn ${isSel?'active':''}" data-job="${k}" style="padding:5px 4px;font-size:11px;font-weight:600;cursor:pointer;border-radius:5px;border:1px solid ${isSel?'#f59e0b':'rgba(255,255,255,0.1)'};background:${isSel?'rgba(245,158,11,0.25)':'rgba(15,23,42,0.6)'};color:${isSel?'#f59e0b':'#cbd5e1'};text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${name}</button>`;}).join('')}
             </div>
           </div>
         </div>
