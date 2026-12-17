@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.6
+// @version      2.0.24.7
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4469,7 +4469,7 @@
       const grades=[...document.querySelectorAll('[data-target-grade]:checked')].map(x=>x.dataset.targetGrade);
       if(type==='卡片'&&grades.length) list=list.filter(n=>grades.some(g=>true));
       const affs=[...document.querySelectorAll('[data-target-affix]:checked')].map(x=>x.dataset.targetAffix);
-      if(affs.length) list=list.filter(n=>affs.every(a=>n.includes(a))); sel.innerHTML='<option value="">🎯 選擇目標裝備/卡片</option>'+list.sort().map(n=>`<option value="${n}">${n}</option>`).join(''); }
+      if(affs.length) list=list.filter(n=>affs.every(a=>n.includes(a))); const fmt=n=>{const m=n.match(/^(.*?) \[(.*?)\] (.*)$/); return m?`[${m[2]}] ${m[1]} ${m[3]}`:n;}; list=list.map(fmt).sort(); let html='<option value="">🎯 選擇目標裝備/卡片</option>'; let cur=''; for(const n of list){const g=(n.match(/^\[(.*?)\]/)||[])[1]||''; if(g!==cur){if(cur)html+='</optgroup>'; html+=`<optgroup label="${g}">`; cur=g;} html+=`<option value="${n}">${n}</option>`;} if(cur)html+='</optgroup>'; sel.innerHTML=html; }
     }
     if (e.target.id === 'ro-keep-slot') { const c=document.getElementById('ro-keep-cascade'); if(c) c.style.display='';
       document.querySelectorAll('[data-job-group]').forEach(g=>{ const routeMap={'全部職業':null,'劍士':'劍士','巫師／咒術':'魔法師','賢者／元素使':'魔法師','獵人／遊俠':'弓箭手','詩人／舞孃':'弓箭手','祭司／大主教':'服事','武道家／修羅':'服事','服事（一轉）':'服事','刺客／斬首':'盜賊','流氓／魅影':'盜賊','商人':'商人','拳聖／拳皇':'跆拳少年','悟靈／獵靈':'跆拳少年','跆拳（一轉）':'跆拳少年','忍者':'忍者','神槍手':'神槍手','超初':'超級初心者'}; const want=routeMap[e.target.value]; g.style.display=(!want||g.dataset.jobGroup===want)?'':'none'; });
