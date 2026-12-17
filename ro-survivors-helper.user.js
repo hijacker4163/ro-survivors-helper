@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.1
+// @version      2.0.24.2
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -4410,7 +4410,7 @@
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
     config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
     config.autoSellKeepEnabled = panel.querySelector('#ro-keep-enabled')?.checked !== false;
-    config.autoSellKeepNameStat = panel.querySelector('#ro-keep-name-stat')?.value || '';
+    config.autoSellKeepNameStats = [...panel.querySelectorAll('[data-keep-name-stat]:checked')].map(i=>i.dataset.keepNameStat); config.autoSellKeepNameStat = config.autoSellKeepNameStats[0]||'';
     config.autoSellKeepNames = panel.querySelector('#ro-sale-keep-names')?.value || '';
     config.autoUpgradeEnabled = panel.querySelector('#ro-upgrade-on')?.checked || false;
     config.autoUpgradeCount = Number(panel.querySelector('#ro-upgrade-count')?.value) || 200;
@@ -4607,7 +4607,7 @@
               const keepStats = config.autoSellKeepStats || [];
               const keepNames = (config.autoSellKeepNames || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
               const nameStat = config.autoSellKeepNameStat || '';
-              const keepByNameStat = !nameStat || detailText.includes('(' + nameStat) || detailText.includes('（' + nameStat);
+              const nameStats=config.autoSellKeepNameStats||(nameStat?[nameStat]:[]); const keepByNameStat = nameStats.length===0 || nameStats.every(st=>detailText.includes('('+st)||detailText.includes('（'+st)||detailText.includes(st+' '));
               const keepByStat = config.autoSellKeepEnabled !== false && keepByNameStat && keepStats.length > 0 && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
               const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
               if (!keepByStat && !keepByName) unprotectedIds.add(uid);
