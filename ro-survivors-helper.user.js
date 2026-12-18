@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.9
+// @version      2.0.24.10
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.18.99';
+  const SCRIPT_VERSION = '2.0.24.10';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4608,9 +4608,12 @@
               const keepNames = (config.autoSellKeepNames || '').split(/[,，\n]/).map(x => x.trim()).filter(Boolean);
               const nameStat = config.autoSellKeepNameStat || '';
               const nameStats=config.autoSellKeepNameStats||(nameStat?[nameStat]:[]); const keepByNameStat = nameStats.length===0 || nameStats.some(st=>detailText.includes('('+st)||detailText.includes('（'+st)||detailText.includes(st+' '));
-              const keepByStat = config.autoSellKeepEnabled !== false && keepByNameStat && keepStats.length > 0 && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
+              const hasStatFilter = nameStats.length > 0 || keepStats.length > 0;
+              const hasAnyKeepFilter = hasStatFilter || keepNames.length > 0;
+              const keepByStat = config.autoSellKeepEnabled !== false && hasStatFilter && keepByNameStat && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
               const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
-              const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0; const keepTierOk=!config.autoSellTier || itemTier>=config.autoSellTier; if (!((keepByStat||keepByName)&&keepTierOk)) unprotectedIds.add(uid);
+              const keepByTierOnly = config.autoSellKeepEnabled !== false && config.autoSellTier > 0 && !hasAnyKeepFilter;
+              const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0; const keepTierOk=!config.autoSellTier || itemTier===0 || itemTier>=config.autoSellTier; if (!((keepByTierOnly||keepByStat||keepByName)&&keepTierOk)) unprotectedIds.add(uid);
             }
         }
         return unprotectedIds;
