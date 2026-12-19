@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.14
+// @version      2.0.24.15
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.14';
+  const SCRIPT_VERSION = '2.0.24.15';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4824,7 +4824,7 @@
   let raidAnyFilterDone = false;
   let raidNavLastX = null, raidNavLastY = null, raidNavLastAt = 0;
   let raidNavDetour = 0, raidNavDetourUntil = 0, raidNavDetourFlip = 1;
-  let raidNavMode = 'path', raidNavCheckAt = 0, raidNavCheckDist = 0, raidNavStraightUntil = 0;
+  let raidNavKeyAt = 0, raidNavKeysActive = false;
   function raidQuickJoinTick() {
     if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
@@ -8868,13 +8868,13 @@
       const targetDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
       const targetRadius = priorityTarget.targetRadius || config.bossKitingRadius || 220;
 
-      // 長距離找王 (團本王在地圖另一端)：分層導航 跟隊友 > 遊戲尋路 > 直線繞行
+      // 長距離找王 (團本王在地圖另一端)：跟隊友 > 鍵盤 WASD 直線 (moveTo 對遠目標無反應，實測)
       if (targetDist > 600) {
         const nowMs = performance.now();
         const navName = priorityTarget.label || (activeBoss.def && activeBoss.def.name) || activeBoss.name || '首領';
 
-        // 第三層優先：隊友明顯比自己更靠近王時，跟最近的隊友走 (路線是真人走出來的)
-        let followMate = null, followMateDist = Infinity;
+        // 隊友偵測：隊友明顯比自己更靠近王時，跟最近的隊友走
+        let followMate = null, followMateDist = Infinity, mateCount = 0;
         const mateArrays = [game.players, game.partyMembers, game.party, game.members, game.teammates, game.remotePlayers, game.others, game.allies];
         for (const arr of mateArrays) {
           if (!Array.isArray(arr)) continue;
@@ -8882,36 +8882,14 @@
             if (!m || m === player || m.dead || typeof m.x !== 'number' || typeof m.y !== 'number') continue;
             const dMe = Math.hypot(player.x - m.x, player.y - m.y);
             if (dMe < 60) continue;
+            mateCount++;
             const dBoss = Math.hypot(m.x - activeBoss.x, m.y - activeBoss.y);
             if (dBoss < targetDist - 300 && dMe < followMateDist) { followMate = m; followMateDist = dMe; }
           }
         }
-        if (followMate) {
-          raidNavMode = 'follow';
-          if (followMateDist > 140) issueMoveOrder(followMate.x, followMate.y);
-          updateStatus(`${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px)...`);
-          return true;
-        }
+        const navTarget = followMate || activeBoss;
 
-        // 第一層：遊戲原生尋路直接給王座標；3 秒距離沒縮小就退回直線模式 10 秒
-        if (raidNavMode !== 'straight' || nowMs > raidNavStraightUntil) {
-          if (raidNavMode !== 'path') { raidNavMode = 'path'; raidNavCheckAt = nowMs; raidNavCheckDist = targetDist; }
-          if (nowMs - raidNavCheckAt > 3000) {
-            if (targetDist > raidNavCheckDist - 50) {
-              raidNavMode = 'straight';
-              raidNavStraightUntil = nowMs + 10000;
-            } else {
-              raidNavCheckAt = nowMs; raidNavCheckDist = targetDist;
-            }
-          }
-          if (raidNavMode === 'path') {
-            issueMoveOrder(activeBoss.x, activeBoss.y);
-            updateStatus(`${mapLabel} 🧭 尋路前往王 [${navName}] (距離 ${Math.round(targetDist)}px)...`);
-            return true;
-          }
-        }
-
-        // 第二層：直線朝王 + 撞牆卡住換角度繞行
+        // 卡牆偵測：1.5 秒幾乎沒移動就換 ±60° 繞行 1.2 秒
         if (raidNavLastX !== null && nowMs - raidNavLastAt > 1500) {
           const moved = Math.hypot(player.x - raidNavLastX, player.y - raidNavLastY);
           if (moved < 12 && nowMs > raidNavDetourUntil) {
@@ -8923,29 +8901,31 @@
         } else if (raidNavLastX === null) {
           raidNavLastX = player.x; raidNavLastY = player.y; raidNavLastAt = nowMs;
         }
-        const baseAngle = Math.atan2(activeBoss.y - player.y, activeBoss.x - player.x);
-        const detour = nowMs < raidNavDetourUntil ? raidNavDetour : 0;
-        const offsets = [detour, 0, Math.PI/6, -Math.PI/6, Math.PI/3, -Math.PI/3, Math.PI/2, -Math.PI/2];
-        let bestWp = null, bestScore = -Infinity;
-        for (const off of offsets) {
-          const a = baseAngle + off;
-          const wx = player.x + Math.cos(a) * 260;
-          const wy = player.y + Math.sin(a) * 260;
-          const mx = player.x + Math.cos(a) * 90;
-          const my = player.y + Math.sin(a) * 90;
-          if (game.walk && typeof game.walk.walkable === 'function') {
-            if (!game.walk.walkable(mx, my)) continue;
-          }
-          const danger = evaluateDangerPenalty(wx, wy, hazards, enemies);
-          const score = Math.cos(off - detour) * 1000 - danger * 0.01;
-          if (score > bestScore) { bestScore = score; bestWp = { x: wx, y: wy }; }
+
+        // 鍵盤走位脈衝：每 700ms 依方向按 WASD (斜向雙鍵) 800ms
+        if (nowMs - raidNavKeyAt > 700) {
+          raidNavKeyAt = nowMs;
+          const detour = nowMs < raidNavDetourUntil ? raidNavDetour : 0;
+          const ang = Math.atan2(navTarget.y - player.y, navTarget.x - player.x) + detour;
+          const dx = Math.cos(ang), dy = Math.sin(ang);
+          const keys = [];
+          if (dx > 0.35) keys.push({ key: 'd', code: 'KeyD' });
+          else if (dx < -0.35) keys.push({ key: 'a', code: 'KeyA' });
+          if (dy > 0.35) keys.push({ key: 's', code: 'KeyS' });
+          else if (dy < -0.35) keys.push({ key: 'w', code: 'KeyW' });
+          if (!keys.length) keys.push(Math.abs(dx) > Math.abs(dy) ? { key: dx > 0 ? 'd' : 'a', code: dx > 0 ? 'KeyD' : 'KeyA' } : { key: dy > 0 ? 's' : 'w', code: dy > 0 ? 'KeyS' : 'KeyW' });
+          if (game.movePath) game.movePath = null;
+          if (game.touchMove) game.touchMove = { x: 0, y: 0 };
+          pressMoveKeys(keys, 800, () => {});
+          raidNavKeysActive = true;
         }
-        if (!bestWp) bestWp = { x: activeBoss.x, y: activeBoss.y };
-        issueMoveOrder(bestWp.x, bestWp.y);
-        updateStatus(`${mapLabel} 🧭 直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px)...`);
+        updateStatus(followMate
+          ? `${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px, 隊友偵測 ${mateCount})...`
+          : `${mapLabel} 🧭 鍵盤前往王 [${navName}] (距離 ${Math.round(targetDist)}px, 隊友偵測 ${mateCount})...`);
         return true;
       }
-      raidNavLastX = null; raidNavMode = 'path';
+      if (raidNavKeysActive) { raidNavKeysActive = false; releaseAllMovementKeys(); }
+      raidNavLastX = null;
       const speedMult = priorityTarget.orbitSpeedMult || 0.45;
       orbitalAngle += orbitalAngularSpeed * speedMult;
 
