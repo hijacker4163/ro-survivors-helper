@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.18
+// @version      2.0.24.19
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.18';
+  const SCRIPT_VERSION = '2.0.24.19';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4978,11 +4978,13 @@
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
     if (managerBtn) { raidAnyFilterDone = false; return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...'); }
     const dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
-    if (dungeonTab && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
-      return clickThrottled(dungeonTab, '⚔️ 副本團本：切換至副本分頁...');
+    const tabRect = dungeonTab ? dungeonTab.getBoundingClientRect() : null;
+    const tabVisible = !!(dungeonTab && tabRect && tabRect.width > 0 && tabRect.height > 0 && dungeonTab.offsetParent !== null && !dungeonTab.classList.contains('hidden'));
+    if (tabVisible && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
+      return clickThrottled(dungeonTab, `[${SCRIPT_VERSION}] ⚔️ 副本團本：切換至副本分頁...`);
     }
-    if (dungeonTab) { updateStatus('⚔️ 副本團本：等待副本視窗...'); return true; }
-    return false;
+    if (tabVisible) { updateStatus(`[${SCRIPT_VERSION}] ⚔️ 副本團本：等待副本視窗...`); return true; }
+    return false; // 視窗未開：放行讓角色走去遠征隊長
   }
 
   function handleEnterMap() {
