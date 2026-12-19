@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.15
+// @version      2.0.24.16
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.15';
+  const SCRIPT_VERSION = '2.0.24.16';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4825,6 +4825,74 @@
   let raidNavLastX = null, raidNavLastY = null, raidNavLastAt = 0;
   let raidNavDetour = 0, raidNavDetourUntil = 0, raidNavDetourFlip = 1;
   let raidNavKeyAt = 0, raidNavKeysActive = false;
+  let raidPath = [], raidPathIdx = 0, raidPathPlanAt = 0, raidPathTargetX = 0, raidPathTargetY = 0, raidPathOk = false;
+
+  // A* 最佳路線：用遊戲 walkable 掃格建圖，算繞牆最短路徑
+  function planRaidPath(game, sx, sy, gx, gy) {
+    if (!game.walk || typeof game.walk.walkable !== 'function') return null;
+    const CELL = 90, PAD = 900;
+    const minX = Math.min(sx, gx) - PAD, maxX = Math.max(sx, gx) + PAD;
+    const minY = Math.min(sy, gy) - PAD, maxY = Math.max(sy, gy) + PAD;
+    const cols = Math.ceil((maxX - minX) / CELL), rows = Math.ceil((maxY - minY) / CELL);
+    if (cols > 220 || rows > 220) return null;
+    const cache = new Map();
+    const walk = (cx, cy) => {
+      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) return false;
+      const k = cy * cols + cx;
+      if (!cache.has(k)) {
+        let ok = false;
+        try { ok = !!game.walk.walkable(minX + (cx + 0.5) * CELL, minY + (cy + 0.5) * CELL); } catch (e) { ok = false; }
+        cache.set(k, ok);
+      }
+      return cache.get(k);
+    };
+    const snap = (x, y) => {
+      const cx = Math.floor((x - minX) / CELL), cy = Math.floor((y - minY) / CELL);
+      if (walk(cx, cy)) return [cx, cy];
+      for (let r = 1; r <= 6; r++) {
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (walk(cx + dx, cy + dy)) return [cx + dx, cy + dy];
+        }
+      }
+      return null;
+    };
+    const start = snap(sx, sy), goal = snap(gx, gy);
+    if (!start || !goal) return null;
+    const key = (cx, cy) => cy * cols + cx;
+    const open = new Map(), came = new Map(), gScore = new Map();
+    const h = (cx, cy) => Math.hypot(cx - goal[0], cy - goal[1]);
+    const sk = key(start[0], start[1]);
+    gScore.set(sk, 0);
+    open.set(sk, { cx: start[0], cy: start[1], f: h(start[0], start[1]) });
+    const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
+    let guard = 0;
+    while (open.size && guard++ < 30000) {
+      let curK = null, cur = null;
+      for (const [k, v] of open) if (!cur || v.f < cur.f) { cur = v; curK = k; }
+      open.delete(curK);
+      if (cur.cx === goal[0] && cur.cy === goal[1]) {
+        const cells = [];
+        let k = curK;
+        while (k !== undefined) { cells.push([k % cols, Math.floor(k / cols)]); k = came.get(k); }
+        cells.reverse();
+        return cells.map(([cx, cy]) => ({ x: minX + (cx + 0.5) * CELL, y: minY + (cy + 0.5) * CELL }));
+      }
+      for (const [dx, dy, cost] of DIRS) {
+        const nx = cur.cx + dx, ny = cur.cy + dy;
+        if (!walk(nx, ny)) continue;
+        if (dx && dy && (!walk(cur.cx + dx, cur.cy) || !walk(cur.cx, cur.cy + dy))) continue;
+        const nk = key(nx, ny);
+        const ng = (gScore.get(curK) ?? Infinity) + cost;
+        if (ng < (gScore.get(nk) ?? Infinity)) {
+          gScore.set(nk, ng);
+          came.set(nk, curK);
+          open.set(nk, { cx: nx, cy: ny, f: ng + h(nx, ny) });
+        }
+      }
+    }
+    return null;
+  }
   function raidQuickJoinTick() {
     if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
@@ -8887,7 +8955,30 @@
             if (dBoss < targetDist - 300 && dMe < followMateDist) { followMate = m; followMateDist = dMe; }
           }
         }
-        const navTarget = followMate || activeBoss;
+        let navTarget = followMate || activeBoss;
+        // A* 規劃：無路徑 / 超過 4 秒 / 王大位移 / 路徑走完時重算
+        const bossMoved = Math.hypot(activeBoss.x - raidPathTargetX, activeBoss.y - raidPathTargetY) > 350;
+        if (!followMate && (!raidPath.length || raidPathIdx >= raidPath.length || nowMs - raidPathPlanAt > 4000 || bossMoved)) {
+          const planned = planRaidPath(game, player.x, player.y, activeBoss.x, activeBoss.y);
+          raidPathPlanAt = nowMs;
+          raidPathTargetX = activeBoss.x; raidPathTargetY = activeBoss.y;
+          if (planned && planned.length > 1) { raidPath = planned; raidPathIdx = 0; raidPathOk = true; }
+          else { raidPath = []; raidPathIdx = 0; raidPathOk = false; }
+        }
+        if (!followMate && raidPathOk && raidPath.length) {
+          while (raidPathIdx < raidPath.length && Math.hypot(player.x - raidPath[raidPathIdx].x, player.y - raidPath[raidPathIdx].y) < 70) raidPathIdx++;
+          // 路徑平滑：能直達下下個路徑點就跳過中間點
+          const los = (x1, y1, x2, y2) => {
+            const d = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.floor(d / 45));
+            for (let i = 1; i < steps; i++) {
+              const t = i / steps;
+              try { if (!game.walk.walkable(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false; } catch (e) { return false; }
+            }
+            return true;
+          };
+          while (raidPathIdx + 1 < raidPath.length && los(player.x, player.y, raidPath[raidPathIdx + 1].x, raidPath[raidPathIdx + 1].y)) raidPathIdx++;
+          navTarget = raidPath[Math.min(raidPathIdx, raidPath.length - 1)] || activeBoss;
+        }
 
         // 卡牆偵測：1.5 秒幾乎沒移動就換 ±60° 繞行 1.2 秒
         if (raidNavLastX !== null && nowMs - raidNavLastAt > 1500) {
@@ -8921,7 +9012,9 @@
         }
         updateStatus(followMate
           ? `${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px, 隊友偵測 ${mateCount})...`
-          : `${mapLabel} 🧭 鍵盤前往王 [${navName}] (距離 ${Math.round(targetDist)}px, 隊友偵測 ${mateCount})...`);
+          : raidPathOk
+            ? `${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px)...`
+            : `${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px)...`);
         return true;
       }
       if (raidNavKeysActive) { raidNavKeysActive = false; releaseAllMovementKeys(); }
