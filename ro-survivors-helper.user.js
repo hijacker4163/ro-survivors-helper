@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.22
+// @version      2.0.24.26
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.22';
+  const SCRIPT_VERSION = '2.0.24.26';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2029,6 +2029,7 @@
     autoEnterMap: true,       // 自動進入怪獸地圖
     autoRaidQuickJoin: false, // 自動打副本團本（快速加入配對）
     autoRaidName: '',         // 指定副本名稱（空白=目前選取）
+    raidFallbackChapter: 0,   // 副本不能打時改打的章節 (0: 自動, 1~5: 指定章節, -1: 不切換)
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
     autoAcceptPartyCheck: false, // 🤝 組隊自動同意出發 (相容性保留)
     autoReParty: false,          // 👥 場次結束自動退隊並重新組隊 (相容性保留)
@@ -4835,119 +4836,335 @@
 
   let raidLastClickAt = 0;
   let raidAnyFilterDone = false;
-  let raidNavLastX = null, raidNavLastY = null, raidNavLastAt = 0;
-  let raidNavDetour = 0, raidNavDetourUntil = 0, raidNavDetourFlip = 1;
-  let raidNavKeyAt = 0, raidNavKeysActive = false;
-  let raidPath = [], raidPathIdx = 0, raidPathPlanAt = 0, raidPathTargetX = 0, raidPathTargetY = 0, raidPathOk = false;
-  let raidDiagAt = 0, raidDiagText = '';
+  // ==== 副本導航 (raid navigation) 開始 ====
+  // 副本各區以「傳送點」或「門牆」相隔，遊戲 moveTo 與單純 A* 都不會穿過傳送點，
+  // 因此這裡從玩家位置在遊戲的 32px 地形格上擴散一次（含已開啟的傳送點），再挑走得到的目標。
+  const RAID_CELL = 32;
+  const RAID_FAR_PX = 600;            // 路程超過此值改用趕路模式，以內交給原本的繞王走位
+  const RAID_ARROW_REACHED_PX = 160;  // 與遊戲「下一區」箭頭的消失距離一致
+  const RAID_SNAP_CELLS = 8;
+  const RAID_DODGE_MARGIN = 35;
+  const RAID_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  let raidTelegraphs = [];
+  let raidDoneArrow = null; // 記物件本身：下一場同一道門會是新物件
+  let raidLockedTargetId = null;
+  let raidFloodBuffer = null;
 
-  // 診斷：地形判定是否分得出牆、遊戲物件裡隊友/實體陣列在哪
-  function raidDiagnostic(game, player, boss) {
+  // 只有副本進行中才回傳資料；一般關卡與世界王一律為 null
+  function getRaidContext(game) {
+    const run = window.__RDF;
+    if (!game || !game.walk || !game.walk.mask || !run || run.game !== game) return null;
+    if (!(run.T instanceof Map) || run.ended || run.down || run.state !== 'run') return null;
+    return run;
+  }
+
+  // 王的紅圈／紅線在 game.fx 裡沒有座標，只能在遊戲畫預警時記下形狀與到期時間
+  function watchRaidTelegraphs() {
+    const draw = window.RO_WBTT;
+    if (typeof draw !== 'function' || draw.__roHelperWatched) return;
+    const watched = function (game, caster, shape, ms, ...rest) {
+      if (shape && getRaidContext(game)) {
+        const now = performance.now();
+        raidTelegraphs = raidTelegraphs.filter(t => t.until > now).concat({ game, shape, until: now + ms });
+      }
+      return draw.call(this, game, caster, shape, ms, ...rest);
+    };
+    watched.__roHelperWatched = true;
+    window.RO_WBTT = watched;
+  }
+
+  const raidCellCenter = c => (c + 0.5) * RAID_CELL;
+
+  function raidHoldSpots(raid) {
+    const hold = raid.zi && raid.zi.hold;
+    if (!hold || raid.zi.boss || !Array.isArray(hold.at)) return [];
+    const cells = Array.isArray(hold.at[0]) ? hold.at : [hold.at];
+    return cells.map(([cx, cy], i) => ({
+      x: raidCellCenter(cx), y: raidCellCenter(cy), r: hold.r * RAID_CELL,
+      done: (hold.each ? (hold.accs || [])[i] : hold.acc) >= hold.secs
+    }));
+  }
+
+  function raidSafeSpots(raid) {
+    const safe = raid.safe;
+    if (!safe || !Array.isArray(safe.spots) || safe.until <= Date.now() + (raid.skew || 0)) return [];
+    return safe.spots.map(s => ({ x: s.x, y: s.y, r: safe.r }));
+  }
+
+  // 安全圈與守點圈也是用同一種預警畫的，那是要站進去的，不能當成危險
+  function activeRaidTelegraphs(raid) {
     const now = performance.now();
-    if (now - raidDiagAt < 2000 && raidDiagText) return raidDiagText;
-    raidDiagAt = now;
-    let walkInfo = 'walkable無';
-    if (game.walk && typeof game.walk.walkable === 'function') {
-      let ok = 0, total = 0;
-      for (let dy = -450; dy <= 450; dy += 90) for (let dx = -450; dx <= 450; dx += 90) {
-        total++;
-        try { if (game.walk.walkable(player.x + dx, player.y + dy)) ok++; } catch (e) {}
-      }
-      let lineOk = 0, lineTotal = 0;
-      const d = Math.hypot(boss.x - player.x, boss.y - player.y);
-      const steps = Math.min(60, Math.max(1, Math.floor(d / 90)));
-      for (let i = 1; i < steps; i++) {
-        lineTotal++;
-        const t = i / steps;
-        try { if (game.walk.walkable(player.x + (boss.x - player.x) * t, player.y + (boss.y - player.y) * t)) lineOk++; } catch (e) {}
-      }
-      walkInfo = `地形${ok}/${total} 直線${lineOk}/${lineTotal}`;
-    }
-    const arrays = [];
-    try {
-      for (const k of Object.keys(game)) {
-        const v = game[k];
-        if (Array.isArray(v) && v.length) {
-          const sample = v.find(e => e && typeof e === 'object');
-          if (sample && typeof sample.x === 'number' && typeof sample.y === 'number') arrays.push(`${k}:${v.length}`);
-        }
-      }
-    } catch (e) {}
-    const walkKeys = game.walk ? Object.keys(game.walk).slice(0, 12).join(',') : '無';
-    raidDiagText = `${walkInfo} 實體陣列[${arrays.slice(0, 8).join(' ') || '無'}] walk鍵[${walkKeys}]`;
-    console.log('[RO RaidDiag]', raidDiagText, 'player', Math.round(player.x), Math.round(player.y), 'boss', Math.round(boss.x), Math.round(boss.y));
-    return raidDiagText;
+    const friendly = raidSafeSpots(raid).concat(raidHoldSpots(raid));
+    return raidTelegraphs
+      .filter(t => t.game === raid.game && t.until > now)
+      .map(t => t.shape)
+      .filter(s => !(s.kind === 'circle' && friendly.some(f => Math.hypot(f.x - s.x, f.y - s.y) < 2)));
   }
 
-  // A* 最佳路線：用遊戲 walkable 掃格建圖，算繞牆最短路徑
-  function planRaidPath(game, sx, sy, gx, gy) {
-    if (!game.walk || typeof game.walk.walkable !== 'function') return null;
-    const CELL = 60, PAD = 900;
-    const minX = Math.min(sx, gx) - PAD, maxX = Math.max(sx, gx) + PAD;
-    const minY = Math.min(sy, gy) - PAD, maxY = Math.max(sy, gy) + PAD;
-    const cols = Math.ceil((maxX - minX) / CELL), rows = Math.ceil((maxY - minY) / CELL);
-    if (cols > 320 || rows > 320) return null;
-    const cache = new Map();
-    const walk = (cx, cy) => {
-      if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) return false;
-      const k = cy * cols + cx;
-      if (!cache.has(k)) {
-        let ok = false;
-        try { ok = !!game.walk.walkable(minX + (cx + 0.5) * CELL, minY + (cy + 0.5) * CELL); } catch (e) { ok = false; }
-        cache.set(k, ok);
-      }
-      return cache.get(k);
+  // 站在預警範圍內多深（px，含安全邊距）；0 代表安全。形狀定義與遊戲的命中判定一致
+  function raidTelegraphDepth(shape, x, y) {
+    const m = RAID_DODGE_MARGIN, dx = x - shape.x, dy = y - shape.y, d = Math.hypot(dx, dy);
+    if (shape.kind === 'circle') return Math.max(0, shape.r + m - d);
+    if (shape.kind === 'ring') return Math.max(0, Math.min(shape.r + m - d, d - (shape.r0 - m)));
+    const cos = Math.cos(shape.ang), sin = Math.sin(shape.ang);
+    const along = dx * cos + dy * sin, across = Math.abs(dy * cos - dx * sin);
+    if (shape.kind === 'cone') {
+      const off = Math.atan2(across, along);
+      return Math.max(0, Math.min(shape.r + m - d, (shape.half - off) * d + m));
+    }
+    return Math.max(0, Math.min(along + m, shape.len + m - along, shape.w / 2 + m - across));
+  }
+
+  function raidTelegraphPenalty(shapes, x, y) {
+    let penalty = 0;
+    for (const shape of shapes) {
+      const depth = raidTelegraphDepth(shape, x, y);
+      if (depth > 0) penalty += 2000 + depth * 10;
+    }
+    return penalty;
+  }
+
+  function raidFlood(walk, x, y) {
+    const { w, h, mask } = walk;
+    const [sx, sy] = walk.nearestWalkable(x, y);
+    const start = Math.floor(sy / RAID_CELL) * w + Math.floor(sx / RAID_CELL);
+    if (!raidFloodBuffer || raidFloodBuffer.prev.length !== w * h) {
+      raidFloodBuffer = { prev: new Int32Array(w * h), cost: new Float32Array(w * h), queue: new Int32Array(w * h) };
+    }
+    const { prev, cost, queue } = raidFloodBuffer;
+    prev.fill(-1);
+    prev[start] = start;
+    cost[start] = 0;
+    queue[0] = start;
+    let head = 0, tail = 1;
+    const visit = (cell, from, step) => {
+      if (prev[cell] >= 0 || !mask[cell]) return;
+      prev[cell] = from;
+      cost[cell] = cost[from] + step;
+      queue[tail++] = cell;
     };
-    const snap = (x, y) => {
-      const cx = Math.floor((x - minX) / CELL), cy = Math.floor((y - minY) / CELL);
-      if (walk(cx, cy)) return [cx, cy];
-      for (let r = 1; r <= 6; r++) {
-        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          if (walk(cx + dx, cy + dy)) return [cx + dx, cy + dy];
-        }
+    while (head < tail) {
+      const cell = queue[head++];
+      const warp = cell !== start && walk.warpCells ? walk.warpCells[cell] : 0;
+      if (warp) { // 踏進傳送點就會被送走，只能從出口繼續
+        const [tx, ty] = walk.warpTo[warp - 1];
+        visit(ty * w + tx, cell, RAID_CELL);
+        continue;
       }
-      return null;
-    };
-    const start = snap(sx, sy), goal = snap(gx, gy);
-    if (!start || !goal) return null;
-    const key = (cx, cy) => cy * cols + cx;
-    const open = new Map(), came = new Map(), gScore = new Map();
-    const h = (cx, cy) => Math.hypot(cx - goal[0], cy - goal[1]);
-    const sk = key(start[0], start[1]);
-    gScore.set(sk, 0);
-    open.set(sk, { cx: start[0], cy: start[1], f: h(start[0], start[1]) });
-    const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
-    let guard = 0;
-    while (open.size && guard++ < 30000) {
-      let curK = null, cur = null;
-      for (const [k, v] of open) if (!cur || v.f < cur.f) { cur = v; curK = k; }
-      open.delete(curK);
-      if (cur.cx === goal[0] && cur.cy === goal[1]) {
-        const cells = [];
-        let k = curK;
-        while (k !== undefined) { cells.push([k % cols, Math.floor(k / cols)]); k = came.get(k); }
-        cells.reverse();
-        return cells.map(([cx, cy]) => ({ x: minX + (cx + 0.5) * CELL, y: minY + (cy + 0.5) * CELL }));
-      }
-      for (const [dx, dy, cost] of DIRS) {
-        const nx = cur.cx + dx, ny = cur.cy + dy;
-        if (!walk(nx, ny)) continue;
-        if (dx && dy && (!walk(cur.cx + dx, cur.cy) || !walk(cur.cx, cur.cy + dy))) continue;
-        const nk = key(nx, ny);
-        const ng = (gScore.get(curK) ?? Infinity) + cost;
-        if (ng < (gScore.get(nk) ?? Infinity)) {
-          gScore.set(nk, ng);
-          came.set(nk, curK);
-          open.set(nk, { cx: nx, cy: ny, f: ng + h(nx, ny) });
-        }
+      const cx = cell % w, cy = (cell - cx) / w;
+      for (const [dx, dy] of RAID_DIRS) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        if (dx && dy && (!mask[cy * w + nx] || !mask[ny * w + cx])) continue;
+        visit(ny * w + nx, cell, dx && dy ? RAID_CELL * Math.SQRT2 : RAID_CELL);
       }
     }
-    return null;
+    return { w, h, mask, prev, cost, start };
   }
+
+  // 目標所在格；落在牆上時取最近一圈可走格。該圈都走不到就是被門隔開
+  function raidReachCell(flood, x, y) {
+    const { w, h, mask, prev } = flood;
+    const gx = Math.floor(x / RAID_CELL), gy = Math.floor(y / RAID_CELL);
+    for (let r = 0; r <= RAID_SNAP_CELLS; r++) {
+      let sawWalkable = false;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = gx + dx, cy = gy + dy;
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h || !mask[cy * w + cx]) continue;
+        sawWalkable = true;
+        if (prev[cy * w + cx] >= 0) return cy * w + cx;
+      }
+      if (sawWalkable) return -1;
+    }
+    return -1;
+  }
+
+  // 依序：致命機制的安全圈 → 剛開門的下一區 → 王 → 精英／中王／物件 → 守點圈
+  function pickRaidGoal(raid, player, flood) {
+    const reach = (kind, spot, extra) => {
+      const cell = raidReachCell(flood, spot.x, spot.y);
+      return cell < 0 ? null : { kind, cell, x: spot.x, y: spot.y, length: flood.cost[cell], ...extra };
+    };
+    const nearest = goals => goals.filter(Boolean).sort((a, b) => a.length - b.length)[0] || null;
+
+    const safe = nearest(raidSafeSpots(raid).map(s => reach('safe', s, { r: s.r, label: '安全圈' })));
+    if (safe) return safe;
+
+    const arrow = raid.arrow;
+    if (arrow) {
+      const goal = arrow !== raidDoneArrow && reach('next', arrow, { label: '下一區' });
+      // 路程含傳送：站在傳送點前路程也很短，所以還要看實際距離才算抵達
+      const isNear = Math.hypot(arrow.x - player.x, arrow.y - player.y) <= RAID_ARROW_REACHED_PX;
+      if (goal && isNear && goal.length <= RAID_ARROW_REACHED_PX) raidDoneArrow = arrow;
+      else if (goal) return goal;
+    }
+
+    const targets = [...raid.T.values()]
+      .filter(t => t.alive && t.e && !t.e.dead)
+      .map(t => reach('target', t.e, { id: t.info.id, boss: t.info.kind === 'boss', enemy: t.e, label: t.info.name || '目標' }))
+      .filter(Boolean);
+    const target = targets.find(t => t.boss) || targets.find(t => t.id === raidLockedTargetId) || nearest(targets);
+    raidLockedTargetId = target ? target.id : null;
+    if (target) return target;
+
+    return nearest(raidHoldSpots(raid).filter(s => !s.done).map(s => reach('hold', s, { r: s.r, label: '守點圈' })));
+  }
+
+  // 直線可走，且中途不會誤踩傳送點
+  function raidLineClear(walk, a, b) {
+    if (!walk.lineClear(a.x, a.y, b.x, b.y)) return false;
+    if (!walk.warpCells) return true;
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (RAID_CELL / 2));
+    for (let i = 1; i < steps; i++) {
+      const cell = walk.cellOf(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
+      if (cell >= 0 && walk.warpCells[cell]) return false;
+    }
+    return true;
+  }
+
+  // 由終點回推路徑，只取到第一個傳送點為止（傳送後會重新規劃），再拉直成轉折點
+  function raidPathPoints(walk, flood, goalCell, player) {
+    const cells = [];
+    for (let c = goalCell; c !== flood.start; c = flood.prev[c]) cells.push(c);
+    cells.reverse();
+    const warpAt = walk.warpCells ? cells.findIndex(c => walk.warpCells[c]) : -1;
+    const leg = (warpAt < 0 ? cells : cells.slice(0, warpAt + 1))
+      .map(c => ({ x: raidCellCenter(c % flood.w), y: raidCellCenter(Math.floor(c / flood.w)) }));
+    const points = [];
+    let from = { x: player.x, y: player.y };
+    for (let i = 0; i < leg.length; i++) {
+      if (i + 1 < leg.length && raidLineClear(walk, from, leg[i + 1])) continue;
+      points.push(leg[i]);
+      from = leg[i];
+    }
+    return points;
+  }
+
+  // 前方路線沒有危險就照路線走；有危險則側移，無路可閃且腳下安全就等預警結束
+  function chooseRaidStep(walk, player, points, shapes, mobPenalty) {
+    if (!points.length) return [];
+    const LOOK_PX = 160, STEP_PX = 32;
+    const here = raidTelegraphPenalty(shapes, player.x, player.y);
+    let ahead = here, left = LOOK_PX, from = player;
+    for (const p of points) {
+      const d = Math.hypot(p.x - from.x, p.y - from.y);
+      for (let s = STEP_PX; s <= Math.min(d, left); s += STEP_PX) {
+        ahead = Math.max(ahead, raidTelegraphPenalty(shapes, from.x + (p.x - from.x) * s / d, from.y + (p.y - from.y) * s / d));
+      }
+      left -= d;
+      if (left <= 0) break;
+      from = p;
+    }
+    if (!ahead) return points;
+
+    const heading = Math.atan2(points[0].y - player.y, points[0].x - player.x);
+    let best = null, bestScore = -here;
+    for (let i = 0; i < 16; i++) for (const dist of [70, 130]) {
+      const a = heading + i * Math.PI / 8;
+      const to = { x: player.x + Math.cos(a) * dist, y: player.y + Math.sin(a) * dist };
+      if (!raidLineClear(walk, player, to)) continue;
+      const mid = raidTelegraphPenalty(shapes, (player.x + to.x) / 2, (player.y + to.y) / 2);
+      const score = Math.cos(a - heading) * dist * 0.5 - raidTelegraphPenalty(shapes, to.x, to.y) - mid * 0.3 - mobPenalty(to.x, to.y) * 0.005;
+      if (score > bestScore) { best = to; bestScore = score; }
+    }
+    return best ? [best] : [];
+  }
+  // ==== 副本導航結束 ====
+
+  // ==== 副本不能打時改打一般關卡 開始 ====
+  const RAID_CHAPTER = 99;
+  const RAID_FALLBACK_OFF = -1;
+  const RAID_INFO_STALE_MS = 60000;   // 次數資料超過這個時間就重問（與打開副本視窗時相同的查詢）
+  const RAID_ASK_GAP_MS = 10000;
+  const RAID_OFF_GRACE_MS = 30000;    // 剛連線時開放狀態還沒送到，先等一下再判定沒開放
+  const RAID_BUSY_REASONS = ['rdBusy', 'rdTower', 'rdNoChar']; // 暫時性原因，不算打完
+  const RAID_NAMES = { r1: '獸人的記憶', r2: '章魚洞穴', r3: '恐怖玩具工廠', r4: '尼德霍格之巢', r5: '驚駭森靈之巢', r6: '舊格拉斯特海姆', r7: '死者之國', r8: '封印神殿' };
+  let raidAskedAt = 0, raidOffSince = 0, raidCheckedAt = 0, raidBlockShown = '';
+
+  const isRaidMode = () => IS_HANS_SERVER && Boolean(config.autoRaidQuickJoin || config.targetChapter === RAID_CHAPTER);
+
+  // 快速加入用的難度今天還能不能打；難度由玩家在遊戲裡選，這裡不代為更換（入場費不同）
+  function canQuickJoinRaid(raid, difficulty) {
+    if (RAID_BUSY_REASONS.includes(raid.why)) return true;
+    if (difficulty <= 0) return Boolean(raid.ok);
+    if ((raid.dmax | 0) < difficulty) return false;
+    if (raid.hused == null && !Array.isArray(raid.hu)) return true; // 伺服器沒給次數，交給它擋
+    const isHell = difficulty >= 2;
+    const used = !isHell ? raid.dused : Array.isArray(raid.hu) ? raid.hu[difficulty - 2] : raid.hused;
+    return (used | 0) < ((isHell ? raid.hday : raid.dday) || 1);
+  }
+
+  function raidChoices(state) {
+    const all = Object.entries((state.info && state.info.raids) || {});
+    const want = (config.autoRaidName || '').trim();
+    const named = want ? all.filter(([id]) => (RAID_NAMES[id] || '').startsWith(want)) : [];
+    const difficulty = state.info && state.info.qd ? state.qdiff | 0 : 0;
+    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: canQuickJoinRaid(raid, difficulty) }));
+  }
+
+  // 回傳副本目前不能打的原因；空字串代表照常打副本（含資料還沒到齊的情況）
+  function raidBlockReason() {
+    if (config.raidFallbackChapter === RAID_FALLBACK_OFF) return '';
+    const ui = window.RO_RAIDUI;
+    const state = ui && typeof ui.state === 'function' ? ui.state() : null;
+    if (!state) return '';
+    const now = Date.now();
+    if (now - raidCheckedAt > 5000) raidOffSince = 0; // 剛回到大廳，重新計時
+    raidCheckedAt = now;
+    if (now - (state.infoAt || 0) > RAID_INFO_STALE_MS && now - raidAskedAt > RAID_ASK_GAP_MS && typeof ui.ask === 'function') {
+      raidAskedAt = now;
+      ui.ask();
+    }
+    if (typeof ui.mt === 'function' && ui.mt()) return '副本維修，入口暫停';
+    if (state.g || state.pool) return '';
+    if (!state.on) {
+      if (!raidOffSince) raidOffSince = now;
+      return now - raidOffSince > RAID_OFF_GRACE_MS ? '副本目前沒有開放' : '';
+    }
+    raidOffSince = 0;
+    if (state.closed) return '副本目前沒有開放';
+    const choices = raidChoices(state);
+    return choices.length && !choices.some(c => c.ok) ? '副本今天的次數已用完或條件不符' : '';
+  }
+
+  // 收掉副本視窗與配對；畫面收乾淨後回傳 false，讓一般關卡流程接手
+  function leaveRaidForStages(reason) {
+    if (raidBlockShown !== reason) {
+      raidBlockShown = reason;
+      showToast(`⚔️ ${reason}，先回一般關卡掛機`, 4000);
+    }
+    const npc = window.RO_RAIDNPC;
+    if (!npc || typeof npc.isOpen !== 'function' || !npc.isOpen()) return false;
+    const unqueue = document.getElementById('rg-unq');
+    if (unqueue) unqueue.click();
+    npc.close();
+    updateStatus(`⚔️ ${reason}，先回一般關卡掛機...`);
+    return true;
+  }
+
+  // 這一場要選的章節；0 代表維持遊戲目前的分頁
+  function stageChapterToPlay() {
+    if (!isRaidMode()) return config.targetChapter || 0;
+    const tabs = [...document.querySelectorAll('#ch-tabs button[data-chtab]')]
+      .filter(b => Number(b.dataset.chtab) !== RAID_CHAPTER && !b.disabled && !b.textContent.includes('🔒'))
+      .map(b => Number(b.dataset.chtab));
+    const stage = STAGES_CONFIG.find(s => s.id === config.targetStage);
+    const wanted = [config.targetChapter, config.raidFallbackChapter, stage && stage.chapter]
+      .find(ch => ch > 0 && ch !== RAID_CHAPTER);
+    if (tabs.includes(wanted)) return wanted;
+    const active = document.querySelector('#ch-tabs button[data-chtab].primary');
+    const onRaidTab = active && Number(active.dataset.chtab) === RAID_CHAPTER;
+    return (wanted || onRaidTab) && tabs.length ? Math.max(...tabs) : 0;
+  }
+  // ==== 副本不能打時改打一般關卡 結束 ====
+
   function raidQuickJoinTick() {
-    if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
+    if (!config.enabled || !isRaidMode()) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
+    const blockReason = raidBlockReason();
+    if (blockReason) return leaveRaidForStages(blockReason);
+    raidBlockShown = '';
     const visibleBtn = (pred) => [...document.querySelectorAll('button')].find(b => {
       if (b.closest('#ro-helper-panel') || b.disabled || b.classList.contains('hidden')) return false;
       const r = b.getBoundingClientRect();
@@ -4965,6 +5182,14 @@
     if (readyBtn) return clickThrottled(readyBtn, '⚔️ 副本團本：已加入團，點擊準備好了...');
     const cancelMatchBtn = visibleBtn(t => t.includes('取消配對'));
     if (cancelMatchBtn) { raidAnyFilterDone = false; updateStatus('⚔️ 副本團本：配對中，等待適合的團...'); return true; }
+    // 目前選的副本打完了，但還有別的可以打：換成可以打的那一個
+    const raidState = window.RO_RAIDUI && typeof window.RO_RAIDUI.state === 'function' ? window.RO_RAIDUI.state() : null;
+    const choices = raidState ? raidChoices(raidState) : [];
+    const nextRaid = choices.some(c => c.id === raidState.sel && c.ok) ? null : choices.find(c => c.ok);
+    const nextCard = nextRaid && !raidState.g && document.querySelector(`#rs-list [data-rid="${nextRaid.id}"]`);
+    if (nextCard && nextCard.getBoundingClientRect().width > 0) {
+      return clickThrottled(nextCard, '⚔️ 副本團本：這個副本已打完，換下一個...');
+    }
     const quickBtn = visibleBtn(t => t.includes('快速加入'));
     if (quickBtn) {
       const want = (config.autoRaidName || '').trim();
@@ -5111,8 +5336,8 @@
 
     // 2. 關卡清單視窗 (Stages Window)
     if (state === 'STAGES_WINDOW') {
-      // 副本模式：遠征視窗由副本配對流程接管，一般關卡流程絕不點關卡/啟程
-      if (IS_HANS_SERVER && (config.autoRaidQuickJoin || config.targetChapter === 99)) return;
+      // 副本模式：遠征視窗由副本配對流程接管；只有副本不能打時才走一般關卡
+      if (isRaidMode() && !raidBlockReason()) return;
       if (config.partyEnabled || config.autoReParty) {
         const partyStatus = checkPartyReadiness();
         if (partyStatus.inParty && partyStatus.isLeader && !partyStatus.ready) {
@@ -5132,8 +5357,9 @@
       // 台版 HANS 專屬：章節分頁 (#ch-tabs) 與 周目分頁 (#lap-tabs) 自動選取
       if (IS_HANS_SERVER) {
         // A. 章節切換
-        if (config.targetChapter && config.targetChapter > 0) {
-          const chTab = document.querySelector(`#ch-tabs button[data-chtab="${config.targetChapter}"]`);
+        const chapterToPlay = stageChapterToPlay();
+        if (chapterToPlay > 0) {
+          const chTab = document.querySelector(`#ch-tabs button[data-chtab="${chapterToPlay}"]`);
           if (chTab && !chTab.classList.contains('primary') && !chTab.classList.contains('active')) {
             if (!chTab.disabled && !chTab.textContent.includes('🔒')) {
               updateStatus(`📖 [台版] 切換至指定章節 [${chTab.textContent.trim()}]...`);
@@ -5194,7 +5420,9 @@
       // 檢查是否需要指定特定關卡 (非燈籠節且非 auto)
       if (!isFestivalTarget && config.targetStage && config.targetStage !== 'auto') {
         const targetCfg = STAGES_CONFIG.find(s => s.id === config.targetStage);
-        if (targetCfg && targetCfg.index >= 0) {
+        // 副本備援章節與指定關卡不同章時，不套用指定關卡
+        const isOtherChapter = isRaidMode() && targetCfg && targetCfg.chapter && ![0, targetCfg.chapter].includes(stageChapterToPlay());
+        if (targetCfg && targetCfg.index >= 0 && !isOtherChapter) {
           // 精準獲取卡片：優先利用原生 data-i 屬性
           let targetCard = stagesList ? stagesList.querySelector(`.stg-card[data-i="${targetCfg.index}"]`) : null;
 
@@ -7787,6 +8015,23 @@
     }
   }
 
+  // 副本王與精英的擲骰：每件先選「需要」，遊戲不讓選需要時改選「蕭貪」
+  // 一次處理全部（含被收進「還有 N 件」的）；隊長分配的列沒有 _pick，不碰
+  function handleRaidLootRolls() {
+    if (!IS_HANS_SERVER || !config.autoLootRoll) return 0;
+    const rows = [...document.querySelectorAll('#rd-roll .rd-it:not(.done)')].filter(row => typeof row._pick === 'function');
+    let picked = 0;
+    for (const row of rows) {
+      const [needBtn, greedBtn] = row.querySelectorAll('.btn-row button');
+      const choice = [needBtn, greedBtn].find(btn => btn && !btn.disabled);
+      if (!choice) continue;
+      choice.click();
+      picked++;
+    }
+    if (picked) updateStatus(`🎲 副本擲骰：已自動選取 ${picked} 件（需要優先，不行就蕭貪）`);
+    return picked;
+  }
+
   function handleInRunDropReveal() {
     if (!config.autoLootRoll) return;
     const dropReveal = document.getElementById('drop-reveal');
@@ -8628,7 +8873,9 @@
     // 1. 技能危險區斥力 (紅線、紅圈、地面 AOE、彈幕)
     for (let i = 0; i < hazards.length; i++) {
       const h = hazards[i];
-      if (h.shape === 'line') {
+      if (h.type === 'telegraph') {
+        penalty += raidTelegraphPenalty([h.telegraph], px, py);
+      } else if (h.shape === 'line') {
         const cos = Math.cos(h.angle);
         const sin = Math.sin(h.angle);
         const dx = px - h.x;
@@ -8684,6 +8931,35 @@
     return penalty;
   }
 
+  function raidPriorityTarget(goal) {
+    if (!goal || goal.kind !== 'target') return null;
+    return classifyPriorityEnemy(goal.enemy) || {
+      enemy: goal.enemy, tier: 4, key: 'raid', icon: '🎯', label: goal.label, targetRadius: 150, orbitSpeedMult: 0.45
+    };
+  }
+
+  // 副本趕路：回傳 true 代表這一拍已接管移動
+  function travelInRaid(game, goal, flood, shapes, enemies, mapLabel) {
+    const player = game.player;
+    const standing = goal.r && Math.hypot(goal.x - player.x, goal.y - player.y) < goal.r * 0.5;
+    if (goal.kind === 'target' && goal.length <= RAID_FAR_PX && raidLineClear(game.walk, player, goal)) return false;
+
+    const points = standing ? [{ x: goal.x, y: goal.y }] : raidPathPoints(game.walk, flood, goal.cell, player);
+    const inDanger = raidTelegraphPenalty(shapes, player.x, player.y) > 0;
+    // 安全圈是即死機制，直接衝進去；已站定時只在腳下有危險才移動
+    const step = goal.kind === 'safe'
+      ? (standing ? [] : points)
+      : (standing && !inDanger ? [] : chooseRaidStep(game.walk, player, points, shapes,
+        (x, y) => evaluateDangerPenalty(x, y, [], enemies)));
+    if (game.touchMove) game.touchMove = { x: 0, y: 0 };
+    game.movePath = step.length ? step : null;
+
+    const dodging = step.length > 0 && step !== points;
+    const action = dodging ? '⚠️ 閃避預警，續往' : standing ? '🛡️ 已站進' : step.length ? '🧭 前往' : '⏳ 等預警結束，再往';
+    updateStatus(`${mapLabel} ${action} [${goal.label}] (路程 ${Math.round(goal.length)}px)`);
+    return true;
+  }
+
   function updateBattleMovement(mapLabel) {
     const game = getActiveBattleGame();
     if (!game) {
@@ -8731,11 +9007,18 @@
 
     // 掃描活躍敵怪陣列與分層高優先目標 (圖騰 > 大王 > 薩滿施法者 > 小王/精英)
     const enemies = Array.isArray(game.enemies) ? game.enemies : (Array.isArray(game.monsters) ? game.monsters : []);
-    const priorityTarget = findPriorityCombatTarget(game);
+    const raid = getRaidContext(game);
+    const raidFloodMap = raid ? raidFlood(game.walk, player.x, player.y) : null;
+    const raidGoal = raid ? pickRaidGoal(raid, player, raidFloodMap) : null;
+    // 副本一路往前推進，錨點跟著玩家走，否則沒有目標時會被拉回上一區
+    if (raid) combatAnchor = { x: player.x, y: player.y };
+    // 副本只鎖定走得到的共用目標，避免被門後或牆後的目標吸住；其他地圖維持原本的挑選邏輯
+    const priorityTarget = raid ? raidPriorityTarget(raidGoal) : findPriorityCombatTarget(game);
     const activeBoss = priorityTarget ? priorityTarget.enemy : null;
 
     // ⚠️ 掃描戰鬥場域危險（地面紅線/紅圈/AOE/落雷/烈焰/敵怪彈幕）
-    const hazards = scanCombatHazards(game);
+    const raidShapes = raid ? activeRaidTelegraphs(raid) : [];
+    const hazards = scanCombatHazards(game).concat(raidShapes.map(telegraph => ({ type: 'telegraph', telegraph })));
 
     // 掃描場上所有有效地面掉落物
     const pickups = Array.isArray(game.pickups) ? game.pickups : [];
@@ -8797,7 +9080,8 @@
     // 當前生命低於 40% 時進入瀕死求生機制：
     //  - 若場上有肉：將肉塊設為唯一最高吸引力 (Attraction)！
     //  - 若場上無肉：全面啟動避群求生模式，以避開怪群與危險為唯一首要目標！
-    const isCriticalHp = hpRate < 0.40;
+    // 副本有目標時不看血量：不逃跑、不繞去找肉
+    const isCriticalHp = !raidGoal && hpRate < 0.40;
 
     // 尋找最佳拾取物評分
     let bestItem = null;
@@ -8953,6 +9237,13 @@
     }
 
     // ==========================================
+    // 情境分支 0：副本趕路（安全圈最優先；不看血量，一律往目標前進）
+    // ==========================================
+    if (raidGoal && travelInRaid(game, raidGoal, raidFloodMap, raidShapes, enemies, mapLabel)) {
+      return true;
+    }
+
+    // ==========================================
     // 情境分支 1：快沒血且場上無肉 ➔ 全力躲避怪群與技能求生！
     // ==========================================
     if (isCriticalHp && availableMeatCount === 0 && mode !== 'stationary_defense') {
@@ -8995,7 +9286,7 @@
     // ==========================================
     if (priorityTarget && activeBoss && typeof activeBoss.x === 'number' && typeof activeBoss.y === 'number') {
       // 若瀕死緊急吃肉或有極近高優物品才優先拿，否則全神貫注鎖定優先目標
-      if (bestItem && (isCriticalHp || bestScore >= 5000000)) {
+      if (!raidGoal && bestItem && (isCriticalHp || bestScore >= 5000000)) {
         currentMovementTarget = bestItem;
         const safeTarget = getSafeEvasionTarget(bestItem.x, bestItem.y, 75);
         issueMoveOrder(safeTarget.x, safeTarget.y);
@@ -9008,94 +9299,6 @@
       const targetDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
       const targetRadius = priorityTarget.targetRadius || config.bossKitingRadius || 220;
 
-      // 長距離找王 (團本王在地圖另一端)：跟隊友 > 鍵盤 WASD 直線 (moveTo 對遠目標無反應，實測)
-      if (targetDist > 600) {
-        const nowMs = performance.now();
-        const navName = priorityTarget.label || (activeBoss.def && activeBoss.def.name) || activeBoss.name || '首領';
-
-        // 隊友偵測：隊友明顯比自己更靠近王時，跟最近的隊友走
-        let followMate = null, followMateDist = Infinity, mateCount = 0;
-        const mateArrays = [game.actors, game.entities, game.creatures, game.players, game.partyMembers, game.party, game.members, game.teammates, game.remotePlayers, game.others, game.allies];
-        for (const arr of mateArrays) {
-          if (!Array.isArray(arr)) continue;
-          for (const m of arr) {
-            if (!m || m === player || m.dead || typeof m.x !== 'number' || typeof m.y !== 'number') continue;
-            if (m.boss || m.elite || m.isBoss || m.trap) continue;
-            const mName = m.name || m.nick || m.playerName || '';
-            const looksPlayer = !!(mName || m.job || m.class || m.profession || m.isPlayer || m.player || m.partyId || m.teamId);
-            if (!looksPlayer) continue;
-            const dMe = Math.hypot(player.x - m.x, player.y - m.y);
-            if (dMe < 60) continue;
-            mateCount++;
-            const dBoss = Math.hypot(m.x - activeBoss.x, m.y - activeBoss.y);
-            if (dBoss < targetDist - 300 && dMe < followMateDist) { followMate = m; followMateDist = dMe; }
-          }
-        }
-        let navTarget = followMate || activeBoss;
-        // A* 規劃：無路徑 / 超過 4 秒 / 王大位移 / 路徑走完時重算
-        const bossMoved = Math.hypot(activeBoss.x - raidPathTargetX, activeBoss.y - raidPathTargetY) > 350;
-        if (!followMate && (!raidPath.length || raidPathIdx >= raidPath.length || nowMs - raidPathPlanAt > 6000 || bossMoved)) {
-          const planned = planRaidPath(game, player.x, player.y, activeBoss.x, activeBoss.y);
-          raidPathPlanAt = nowMs;
-          raidPathTargetX = activeBoss.x; raidPathTargetY = activeBoss.y;
-          if (planned && planned.length > 1) { raidPath = planned; raidPathIdx = 0; raidPathOk = true; }
-          else { raidPath = []; raidPathIdx = 0; raidPathOk = false; }
-        }
-        if (!followMate && raidPathOk && raidPath.length) {
-          while (raidPathIdx < raidPath.length && Math.hypot(player.x - raidPath[raidPathIdx].x, player.y - raidPath[raidPathIdx].y) < 50) raidPathIdx++;
-          // 路徑平滑：能直達下下個路徑點就跳過中間點
-          const los = (x1, y1, x2, y2) => {
-            const d = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.floor(d / 45));
-            for (let i = 1; i < steps; i++) {
-              const t = i / steps;
-              try { if (!game.walk.walkable(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false; } catch (e) { return false; }
-            }
-            return true;
-          };
-          while (raidPathIdx + 1 < raidPath.length && los(player.x, player.y, raidPath[raidPathIdx + 1].x, raidPath[raidPathIdx + 1].y)) raidPathIdx++;
-          navTarget = raidPath[Math.min(raidPathIdx, raidPath.length - 1)] || activeBoss;
-        }
-
-        // 卡牆偵測：1.5 秒幾乎沒移動就換 ±60° 繞行 1.2 秒
-        if (raidNavLastX !== null && nowMs - raidNavLastAt > 1500) {
-          const moved = Math.hypot(player.x - raidNavLastX, player.y - raidNavLastY);
-          if (moved < 12 && nowMs > raidNavDetourUntil) {
-            raidNavDetourFlip = -raidNavDetourFlip;
-            raidNavDetour = raidNavDetourFlip * Math.PI / 3;
-            raidNavDetourUntil = nowMs + 1200;
-          }
-          raidNavLastX = player.x; raidNavLastY = player.y; raidNavLastAt = nowMs;
-        } else if (raidNavLastX === null) {
-          raidNavLastX = player.x; raidNavLastY = player.y; raidNavLastAt = nowMs;
-        }
-
-        // 鍵盤走位脈衝：每 700ms 依方向按 WASD (斜向雙鍵) 800ms
-        if (nowMs - raidNavKeyAt > 700) {
-          raidNavKeyAt = nowMs;
-          const detour = nowMs < raidNavDetourUntil ? raidNavDetour : 0;
-          const ang = Math.atan2(navTarget.y - player.y, navTarget.x - player.x) + detour;
-          const dx = Math.cos(ang), dy = Math.sin(ang);
-          const keys = [];
-          if (dx > 0.35) keys.push({ key: 'd', code: 'KeyD' });
-          else if (dx < -0.35) keys.push({ key: 'a', code: 'KeyA' });
-          if (dy > 0.35) keys.push({ key: 's', code: 'KeyS' });
-          else if (dy < -0.35) keys.push({ key: 'w', code: 'KeyW' });
-          if (!keys.length) keys.push(Math.abs(dx) > Math.abs(dy) ? { key: dx > 0 ? 'd' : 'a', code: dx > 0 ? 'KeyD' : 'KeyA' } : { key: dy > 0 ? 's' : 'w', code: dy > 0 ? 'KeyS' : 'KeyW' });
-          if (game.movePath) game.movePath = null;
-          if (game.touchMove) game.touchMove = { x: 0, y: 0 };
-          pressMoveKeys(keys, 800, () => {});
-          raidNavKeysActive = true;
-        }
-        const diag = raidDiagnostic(game, player, activeBoss);
-        updateStatus(followMate
-          ? `[${SCRIPT_VERSION}] ${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px) ${diag}`
-          : raidPathOk
-            ? `[${SCRIPT_VERSION}] ${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px) ${diag}`
-            : `[${SCRIPT_VERSION}] ${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px) ${diag}`);
-        return true;
-      }
-      if (raidNavKeysActive) { raidNavKeysActive = false; releaseAllMovementKeys(); }
-      raidNavLastX = null;
       const speedMult = priorityTarget.orbitSpeedMult || 0.45;
       orbitalAngle += orbitalAngularSpeed * speedMult;
 
@@ -9201,6 +9404,8 @@
    * 主循環 (Main Loop)
    */
   function mainLoop() {
+    watchRaidTelegraphs();
+
     // 📢 台版專屬：自動關閉全螢幕公告橫幅 (#ro-notice)，防止遮擋畫面與點擊
     if (IS_HANS_SERVER) {
       const noticeX = document.getElementById('ro-notice-x');
@@ -9251,6 +9456,9 @@
       updateStatus(t('status_standby'));
       return;
     }
+
+    // 副本擲骰只有 20 秒，戰鬥中與結算畫面都要處理
+    handleRaidLootRolls();
 
     // 脫離大廳時清空大廳閒置計時，並進行副本局內生命週期追蹤 (確保進圖次數 100% 精準不重覆 +1，並精確偵測中途離開/ESC/斷線)
     if (state === 'IN_COMBAT' || state === 'CARD_PICKER' || state === 'PAUSED') {
@@ -12242,6 +12450,12 @@
             </label>
           </div>
           <input type="text" class="ro-h-input" id="ro-h-raid-name" value="${(config.autoRaidName||'').replace(/"/g,'&quot;')}" placeholder="副本名稱（空白=目前選取）" style="width:100%;margin-top:4px;box-sizing:border-box">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+            <span class="ro-h-label" title="副本維修或今天次數用完時，自動回一般關卡掛機；副本恢復後自動切回">副本不能打時</span>
+            <select class="ro-h-select" id="ro-h-raid-fallback">
+              ${[[0, '自動回一般關卡'], [1, '改打第一章'], [2, '改打第二章'], [3, '改打第三章'], [4, '改打第四章'], [5, '改打第五章'], [-1, '留在大廳等']].map(([v, text]) => `<option value="${v}" ${(config.raidFallbackChapter || 0) === v ? 'selected' : ''}>${text}</option>`).join('')}
+            </select>
+          </div>
         </div>
 
                 <!-- 👥 組隊功能 (求穩整合版) -->
@@ -12350,6 +12564,7 @@
               <option value="all_pass" ${config.lootRollMode === 'all_pass' ? 'selected' : ''}>${t('loot_all_pass')}</option>
             </select>
           </div>
+          ${IS_HANS_SERVER ? '<div style="color: #94a3b8; font-size: 11px; padding-top: 4px;">副本固定「需要」優先，不能選才「蕭貪」</div>' : ''}
         </div>
 
         <div class="ro-h-row">
@@ -12761,6 +12976,8 @@
     restartCb.onchange = () => { config.autoRestart = restartCb.checked; saveConfig(); };
     const raidQuickCb = document.getElementById('ro-h-raid-quick');
     if (raidQuickCb) raidQuickCb.onchange = () => { config.autoRaidQuickJoin = raidQuickCb.checked; saveConfig(); };
+    const raidFallbackSel = document.getElementById('ro-h-raid-fallback');
+    if (raidFallbackSel) raidFallbackSel.onchange = () => { config.raidFallbackChapter = parseInt(raidFallbackSel.value, 10) || 0; saveConfig(); };
     const raidNameInput = document.getElementById('ro-h-raid-name');
     if (raidNameInput) raidNameInput.oninput = () => { config.autoRaidName = raidNameInput.value.trim(); saveConfig(); };
 
