@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.19
+// @version      2.0.24.20
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.19';
+  const SCRIPT_VERSION = '2.0.24.20';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4979,7 +4979,8 @@
     if (managerBtn) { raidAnyFilterDone = false; return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...'); }
     const dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
     const tabRect = dungeonTab ? dungeonTab.getBoundingClientRect() : null;
-    const tabVisible = !!(dungeonTab && tabRect && tabRect.width > 0 && tabRect.height > 0 && dungeonTab.offsetParent !== null && !dungeonTab.classList.contains('hidden'));
+    const tabStyle = dungeonTab ? getComputedStyle(dungeonTab) : null;
+    const tabVisible = !!(dungeonTab && tabRect && tabRect.width > 0 && tabRect.height > 0 && tabStyle && tabStyle.display !== 'none' && tabStyle.visibility !== 'hidden' && !dungeonTab.classList.contains('hidden'));
     if (tabVisible && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
       return clickThrottled(dungeonTab, `[${SCRIPT_VERSION}] ⚔️ 副本團本：切換至副本分頁...`);
     }
@@ -5084,6 +5085,8 @@
 
     // 2. 關卡清單視窗 (Stages Window)
     if (state === 'STAGES_WINDOW') {
+      // 副本模式：遠征視窗由副本配對流程接管，一般關卡流程絕不點關卡/啟程
+      if (IS_HANS_SERVER && (config.autoRaidQuickJoin || config.targetChapter === 99)) return;
       if (config.partyEnabled || config.autoReParty) {
         const partyStatus = checkPartyReadiness();
         if (partyStatus.inParty && partyStatus.isLeader && !partyStatus.ready) {
