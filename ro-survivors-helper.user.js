@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.32
+// @version      2.0.24.33
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.32';
+  const SCRIPT_VERSION = '2.0.24.33';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2029,7 +2029,7 @@
     autoEnterMap: true,       // 自動進入怪獸地圖
     autoRaidQuickJoin: false, // 自動打副本團本（快速加入配對）
     autoRaidName: '',         // 指定副本名稱（空白=目前選取）
-    raidClimbDifficulty: true, // 從最難的打起，次數用完往下一個難度
+    raidClimbDifficulty: true, // 從能打的最難難度打起，次數用完往下一個難度
     raidFallbackChapter: 0,   // 副本不能打時改打的章節 (0: 自動, 1~5: 指定章節, -1: 不切換)
     raidFarmStage: 'auto',    // 排副本先刷的關卡 ('auto': 跟目標關卡/自動, 其他: STAGES_CONFIG id)
     raidFarmLap: -2,          // 排副本先刷的周目 (-2: 跟目標周目, -1: 最新解鎖, 0: 維持當前, 1~N: 指定)
@@ -5146,16 +5146,25 @@
 
   const isRaidMode = () => IS_HANS_SERVER && Boolean(config.autoRaidQuickJoin || config.targetChapter === RAID_CHAPTER);
 
-  // 快速加入用的難度今天還能不能打；沒開「從最難的打起」時，難度以玩家在遊戲裡選的為準
+  // 快速加入用的難度今天還能不能打：只調 Toby 能打的最難難度，不能打的不調。
+  // 依據全是遊戲資料：dmax=該副本已解鎖的最高難度、dused/dday=惡夢次數、
+  // hu/hday=地獄各難度次數、why=伺服器給的不能打原因。
   function canQuickJoinRaid(raid, difficulty) {
-    if (RAID_BUSY_REASONS.includes(raid.why)) return true;
-    if (difficulty <= 0) return Boolean(raid.ok);
+    if (difficulty <= 0) return Boolean(raid.ok) || RAID_BUSY_REASONS.includes(raid.why);
     if (['rdGuest', 'rdLevel'].includes(raid.why)) return false;
-    if ((raid.dmax | 0) < difficulty) return false;
-    if (raid.hused == null && !Array.isArray(raid.hu)) return true; // 伺服器沒給次數，交給它擋
+    if ((raid.dmax | 0) < difficulty) return false; // 沒解鎖到這個難度，調過去也沒用
     const isHell = difficulty >= 2;
     const used = !isHell ? raid.dused : Array.isArray(raid.hu) ? raid.hu[difficulty - 2] : raid.hused;
+    if (used == null) return false; // 次數資料沒給，無法確認能打，不當作能打
     return (used | 0) < ((isHell ? raid.hday : raid.dday) || 1);
+  }
+
+  // 遊戲難度選單裡該難度被停用或不存在，就是遊戲判定不能選；選單還沒開時不擋
+  function raidDifficultySelectable(difficulty) {
+    const select = document.getElementById('rg-q-diff');
+    if (!select) return true;
+    const option = [...select.options].find(o => Number(o.value) === difficulty);
+    return Boolean(option && !option.disabled);
   }
 
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
@@ -5182,7 +5191,8 @@
       const skip = raidSkips.get(raidSkipKey(id, difficulty));
       return Boolean(skip && skip.until > Date.now());
     };
-    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: canQuickJoinRaid(raid, difficulty) && !isSkipped(id) }));
+    const selectable = difficulty <= 0 || raidDifficultySelectable(difficulty);
+    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: selectable && canQuickJoinRaid(raid, difficulty) && !isSkipped(id) }));
   }
 
   // 這次要排的難度：由高到低第一個還有副本能打的
@@ -5248,7 +5258,7 @@
     raidJoinTries = { key: '', count: 0 };
   }
 
-  // 把遊戲的快速加入難度換成這次要排的（有次數的最難）；有換回傳 true
+  // 把遊戲的快速加入難度換成這次要排的（能打的最難）；有換回傳 true
   function setRaidDifficulty(state) {
     const difficulty = raidDifficultyToPlay(state);
     if (!config.raidClimbDifficulty || !(state.info && state.info.qd) || (state.qdiff | 0) === difficulty) return false;
@@ -5448,7 +5458,7 @@
     if (!quickBtn) raidAnyFilterDone = false;
     if (quickBtn && !isQueuedNow) {
       const want = (config.autoRaidName || '').trim();
-      // 每次配對前依序確認：1) 先調成有次數的最難難度 2) 按「我能打的都可以」3) 快速加入
+      // 每次配對前依序確認：1) 先調成能打的最難難度 2) 按「我能打的都可以」3) 快速加入
       if (raidState && config.raidClimbDifficulty && raidState.info && raidState.info.qd) {
         const targetDifficulty = raidDifficultyToPlay(raidState);
         if ((raidState.qdiff | 0) !== targetDifficulty) {
