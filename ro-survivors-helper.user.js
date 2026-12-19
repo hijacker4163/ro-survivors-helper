@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.20
+// @version      2.0.24.21
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.20';
+  const SCRIPT_VERSION = '2.0.24.21';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4977,14 +4977,29 @@
     }
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
     if (managerBtn) { raidAnyFilterDone = false; return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...'); }
-    const dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
-    const tabRect = dungeonTab ? dungeonTab.getBoundingClientRect() : null;
-    const tabStyle = dungeonTab ? getComputedStyle(dungeonTab) : null;
-    const tabVisible = !!(dungeonTab && tabRect && tabRect.width > 0 && tabRect.height > 0 && tabStyle && tabStyle.display !== 'none' && tabStyle.visibility !== 'hidden' && !dungeonTab.classList.contains('hidden'));
-    if (tabVisible && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
-      return clickThrottled(dungeonTab, `[${SCRIPT_VERSION}] ⚔️ 副本團本：切換至副本分頁...`);
+    // 副本分頁可能被捲出可見範圍：用編號或文字找，找到先捲動再點
+    let dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
+    if (!dungeonTab) {
+      dungeonTab = [...document.querySelectorAll('#ch-tabs button, button')].find(b =>
+        !b.closest('#ro-helper-panel') && (b.textContent || '').trim() === '副本');
     }
-    if (tabVisible) { updateStatus(`[${SCRIPT_VERSION}] ⚔️ 副本團本：等待副本視窗...`); return true; }
+    const tabContainer = document.getElementById('ch-tabs');
+    const containerRect = tabContainer ? tabContainer.getBoundingClientRect() : null;
+    const windowOpen = !!(tabContainer && containerRect && containerRect.width > 0 && containerRect.height > 0);
+    if (dungeonTab && windowOpen && !dungeonTab.disabled) {
+      const isActive = dungeonTab.classList.contains('primary') || dungeonTab.classList.contains('active');
+      if (!isActive) {
+        try { dungeonTab.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
+        return clickThrottled(dungeonTab, `[${SCRIPT_VERSION}] ⚔️ 副本團本：切換至副本分頁...`);
+      }
+      updateStatus(`[${SCRIPT_VERSION}] ⚔️ 副本團本：等待副本視窗...`);
+      return true;
+    }
+    if (windowOpen) {
+      const tabTexts = [...tabContainer.querySelectorAll('button')].map(b => (b.textContent || '').trim()).filter(Boolean).join('/');
+      updateStatus(`[${SCRIPT_VERSION}] ⚔️ 副本團本：找不到副本分頁 (目前分頁: ${tabTexts || '無'})`);
+      return true;
+    }
     return false; // 視窗未開：放行讓角色走去遠征隊長
   }
 
