@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.17
+// @version      2.0.24.18
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -14,12 +14,14 @@
 // @match        http://127.0.0.1:*/*
 // @grant        none
 // @run-at       document-start
+// @updateURL    https://raw.githubusercontent.com/toby-0820/ro-survivors-helper/upstream/ui-v2.0.18.12/ro-survivors-helper.user.js
+// @downloadURL  https://raw.githubusercontent.com/toby-0820/ro-survivors-helper/upstream/ui-v2.0.18.12/ro-survivors-helper.user.js
 // ==/UserScript==
 
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.17';
+  const SCRIPT_VERSION = '2.0.24.18';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4869,11 +4871,11 @@
   // A* 最佳路線：用遊戲 walkable 掃格建圖，算繞牆最短路徑
   function planRaidPath(game, sx, sy, gx, gy) {
     if (!game.walk || typeof game.walk.walkable !== 'function') return null;
-    const CELL = 90, PAD = 900;
+    const CELL = 60, PAD = 900;
     const minX = Math.min(sx, gx) - PAD, maxX = Math.max(sx, gx) + PAD;
     const minY = Math.min(sy, gy) - PAD, maxY = Math.max(sy, gy) + PAD;
     const cols = Math.ceil((maxX - minX) / CELL), rows = Math.ceil((maxY - minY) / CELL);
-    if (cols > 220 || rows > 220) return null;
+    if (cols > 320 || rows > 320) return null;
     const cache = new Map();
     const walk = (cx, cy) => {
       if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) return false;
@@ -8982,11 +8984,15 @@
 
         // 隊友偵測：隊友明顯比自己更靠近王時，跟最近的隊友走
         let followMate = null, followMateDist = Infinity, mateCount = 0;
-        const mateArrays = [game.players, game.partyMembers, game.party, game.members, game.teammates, game.remotePlayers, game.others, game.allies];
+        const mateArrays = [game.actors, game.entities, game.creatures, game.players, game.partyMembers, game.party, game.members, game.teammates, game.remotePlayers, game.others, game.allies];
         for (const arr of mateArrays) {
           if (!Array.isArray(arr)) continue;
           for (const m of arr) {
             if (!m || m === player || m.dead || typeof m.x !== 'number' || typeof m.y !== 'number') continue;
+            if (m.boss || m.elite || m.isBoss || m.trap) continue;
+            const mName = m.name || m.nick || m.playerName || '';
+            const looksPlayer = !!(mName || m.job || m.class || m.profession || m.isPlayer || m.player || m.partyId || m.teamId);
+            if (!looksPlayer) continue;
             const dMe = Math.hypot(player.x - m.x, player.y - m.y);
             if (dMe < 60) continue;
             mateCount++;
@@ -8997,7 +9003,7 @@
         let navTarget = followMate || activeBoss;
         // A* 規劃：無路徑 / 超過 4 秒 / 王大位移 / 路徑走完時重算
         const bossMoved = Math.hypot(activeBoss.x - raidPathTargetX, activeBoss.y - raidPathTargetY) > 350;
-        if (!followMate && (!raidPath.length || raidPathIdx >= raidPath.length || nowMs - raidPathPlanAt > 4000 || bossMoved)) {
+        if (!followMate && (!raidPath.length || raidPathIdx >= raidPath.length || nowMs - raidPathPlanAt > 6000 || bossMoved)) {
           const planned = planRaidPath(game, player.x, player.y, activeBoss.x, activeBoss.y);
           raidPathPlanAt = nowMs;
           raidPathTargetX = activeBoss.x; raidPathTargetY = activeBoss.y;
@@ -9005,7 +9011,7 @@
           else { raidPath = []; raidPathIdx = 0; raidPathOk = false; }
         }
         if (!followMate && raidPathOk && raidPath.length) {
-          while (raidPathIdx < raidPath.length && Math.hypot(player.x - raidPath[raidPathIdx].x, player.y - raidPath[raidPathIdx].y) < 70) raidPathIdx++;
+          while (raidPathIdx < raidPath.length && Math.hypot(player.x - raidPath[raidPathIdx].x, player.y - raidPath[raidPathIdx].y) < 50) raidPathIdx++;
           // 路徑平滑：能直達下下個路徑點就跳過中間點
           const los = (x1, y1, x2, y2) => {
             const d = Math.hypot(x2 - x1, y2 - y1), steps = Math.max(1, Math.floor(d / 45));
@@ -9051,10 +9057,10 @@
         }
         const diag = raidDiagnostic(game, player, activeBoss);
         updateStatus(followMate
-          ? `${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px) ${diag}`
+          ? `[${SCRIPT_VERSION}] ${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px) ${diag}`
           : raidPathOk
-            ? `${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px) ${diag}`
-            : `${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px) ${diag}`);
+            ? `[${SCRIPT_VERSION}] ${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px) ${diag}`
+            : `[${SCRIPT_VERSION}] ${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px) ${diag}`);
         return true;
       }
       if (raidNavKeysActive) { raidNavKeysActive = false; releaseAllMovementKeys(); }
