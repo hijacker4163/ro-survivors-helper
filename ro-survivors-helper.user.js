@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.35
+// @version      2.0.24.36
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.35';
+  const SCRIPT_VERSION = '2.0.24.36';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4993,7 +4993,7 @@
     return -1;
   }
 
-  // 依序：致命機制的安全圈 → 走得到的王 → 剛開門的下一區 → 精英／中王／物件 → 守點圈
+  // 依序：致命機制的安全圈 → 下一區門口 → 王／精英／中王／物件 → 守點圈（門在王前面，每個門開之前先去門口等）
   function pickRaidGoal(raid, player, flood) {
     const reach = (kind, spot, extra) => {
       const cell = raidReachCell(flood, spot.x, spot.y);
@@ -5008,12 +5008,9 @@
       .filter(t => t.alive && t.e && !t.e.dead)
       .map(t => reach('target', t.e, { id: t.info.id, boss: t.info.kind === 'boss', enemy: t.e, label: t.info.name || '目標' }))
       .filter(Boolean);
-    const boss = targets.find(t => t.boss);
-    if (boss) return boss; // 走得到王就直接去，不必先到「下一區」位置
-
     const arrow = raid.arrow;
     if (arrow) {
-      // 王還沒出來就先走去下一區門口等（排在精英／物件目標之前，否則永遠被目標蓋掉）：真的走到位置（48px 內）才算抵達，
+      // 王出沒出都先走去下一區門口等（門排在王／精英／物件之前）：真的走到位置（48px 內）才算抵達，
       // 抵達後站定等王／開門，不放掉目標被一般走位拉走；門未開走不到時，
       // 去離門最近、走得到的格子等，不要在 160px 外就當抵達停住。
       let goal = reach('next', arrow, { label: '下一區門口', r: RAID_ARROW_REACHED_PX * 2 });
@@ -5033,6 +5030,9 @@
       if (goal) return goal;
     }
 
+
+    const boss = targets.find(t => t.boss);
+    if (boss) return boss; // 沒有下一區門口時才先打王
 
     const target = targets.find(t => t.id === raidLockedTargetId) || nearest(targets);
     raidLockedTargetId = target ? target.id : null;
