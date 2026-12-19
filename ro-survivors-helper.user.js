@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.11
+// @version      2.0.24.12
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.11';
+  const SCRIPT_VERSION = '2.0.24.12';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4821,6 +4821,7 @@
 
 
   let raidLastClickAt = 0;
+  let raidAnyFilterDone = false;
   function raidQuickJoinTick() {
     if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
@@ -4840,7 +4841,7 @@
     const readyBtn = visibleBtn(t => t === '準備好了');
     if (readyBtn) return clickThrottled(readyBtn, '⚔️ 副本團本：已加入團，點擊準備好了...');
     const cancelMatchBtn = visibleBtn(t => t.includes('取消配對'));
-    if (cancelMatchBtn) { updateStatus('⚔️ 副本團本：配對中，等待適合的團...'); return true; }
+    if (cancelMatchBtn) { raidAnyFilterDone = false; updateStatus('⚔️ 副本團本：配對中，等待適合的團...'); return true; }
     const quickBtn = visibleBtn(t => t.includes('快速加入'));
     if (quickBtn) {
       const want = (config.autoRaidName || '').trim();
@@ -4852,10 +4853,18 @@
         });
         if (item) return clickThrottled(item, `⚔️ 副本團本：選取副本「${want}」...`);
       }
+      if (!want && !raidAnyFilterDone) {
+        const anyBtn = visibleBtn(t => t.includes('我能打的都可以'));
+        if (anyBtn && !anyBtn.classList.contains('primary') && !anyBtn.classList.contains('active') && !anyBtn.classList.contains('sel') && anyBtn.getAttribute('aria-pressed') !== 'true') {
+          if (Date.now() - raidLastClickAt >= 2500) raidAnyFilterDone = true;
+          return clickThrottled(anyBtn, '⚔️ 副本團本：選取「我能打的都可以」...');
+        }
+        raidAnyFilterDone = true;
+      }
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
     }
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
-    if (managerBtn) return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...');
+    if (managerBtn) { raidAnyFilterDone = false; return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...'); }
     const dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
     if (dungeonTab && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
       return clickThrottled(dungeonTab, '⚔️ 副本團本：切換至副本分頁...');
