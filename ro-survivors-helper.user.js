@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.33
+// @version      2.0.24.34
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.33';
+  const SCRIPT_VERSION = '2.0.24.34';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2020,6 +2020,7 @@
     autoUpgradeMoney: 100000,
     autoUpgradeTarget: 10,
     autoPickTimeoutMin: 0,
+    autoPickDiscoveryPct: 300, // 尋寶率總和到此 % 以上變自動選卡 (0=關閉)
     autoReloginStuckMin: 0,
     autoSellKeepEnabled: true,
     autoSellProtectRefined: true,
@@ -4530,6 +4531,10 @@
     if (e.target.id === 'ro-relogin-stuck') { config.autoReloginStuckMin = Number(e.target.value) || 0; saveConfig(); }
     if (e.target.id === 'ro-pick-timeout') {
       config.autoPickTimeoutMin = Number(e.target.value) || 0;
+      saveConfig();
+    }
+    if (e.target.id === 'ro-pick-discovery') {
+      config.autoPickDiscoveryPct = Number(e.target.value) || 0;
       saveConfig();
     }
   });
@@ -7918,6 +7923,60 @@
   // ==========================================
   let lastNativeSyncAt = 0;
 
+  // 選卡自動選條件：超過設定分鐘 OR 尋寶率總和 >= 設定 % (預設 300)
+  // 達成後本局啟用自動選卡，並勾遊戲原生「我很強，自動選」；不寫入永久設定，下一局重新判斷
+  let autoPickConditionArmed = false;
+  let autoPickRunStartedAt = 0;
+  let lastAutoPickCheckAt = 0;
+
+  function normalizeDiscoveryPct(v) {
+    if (typeof v !== 'number' || !isFinite(v) || v <= 0) return null;
+    return v <= 10 ? v * 100 : v; // 小數 (3 = 300%) 與百分點 (300 = 300%) 兩種口徑都歸一
+  }
+
+  function readDiscoveryPct() {
+    const game = activeBattleGameInstance || window.__roBattleGame || (typeof D !== 'undefined' ? D : null);
+    const candidates = [
+      game && game.stats && game.stats.discovery,
+      game && game.player && game.player.stats && game.player.stats.discovery,
+      game && game.discovery
+    ];
+    for (const v of candidates) {
+      const pct = normalizeDiscoveryPct(v);
+      if (pct !== null) return pct;
+    }
+    // HUD 文字備援：尋寶率 X%
+    try {
+      const m = (document.body ? document.body.innerText : '').match(/尋寶率[^0-9]{0,6}([0-9]+(?:\.[0-9]+)?)\s*%/);
+      if (m) return Number(m[1]);
+    } catch (e) {}
+    return null;
+  }
+
+  function checkAutoPickConditions() {
+    const inRun = currentGameState === 'IN_COMBAT' || currentGameState === 'CARD_PICKER' || currentGameState === 'PAUSED';
+    if (!inRun) { autoPickConditionArmed = false; autoPickRunStartedAt = 0; return; }
+    if (autoPickConditionArmed) return;
+    const now = performance.now();
+    if (!autoPickRunStartedAt) autoPickRunStartedAt = now;
+    if (now - lastAutoPickCheckAt < 1000) return;
+    lastAutoPickCheckAt = now;
+    const game = activeBattleGameInstance || window.__roBattleGame || (typeof D !== 'undefined' ? D : null);
+    const elapsedSec = (game && typeof game.elapsedTime === 'number' && game.elapsedTime > 0)
+      ? game.elapsedTime : (now - autoPickRunStartedAt) / 1000;
+    const timeoutMin = Number(config.autoPickTimeoutMin) || 0;
+    const timeoutHit = timeoutMin > 0 && elapsedSec >= timeoutMin * 60;
+    const discTarget = Number(config.autoPickDiscoveryPct);
+    const discPct = discTarget > 0 ? readDiscoveryPct() : null;
+    const discHit = discPct !== null && discPct >= discTarget;
+    if (!timeoutHit && !discHit) return;
+    autoPickConditionArmed = true;
+    const reason = discHit ? `尋寶率 ${Math.round(discPct)}% 已達 ${discTarget}%` : `已超過 ${timeoutMin} 分鐘`;
+    updateStatus(`🃏 ${reason}，變自動選卡（出現「我很強，自動選」就勾）`);
+    console.log(`[RO Controller] 🃏 自動選卡條件達成：${reason}`);
+    syncHansAutoPickOption();
+  }
+
   /**
    * 檢查台版 HANS 本局是否已啟用原生「我很強，自動選」
    * (一旦於本局啟用，遊戲會在 body 掛載 fp-auto、HUD 出現 #fp-chip，並鎖定 #fp-check-auto)
@@ -7943,7 +8002,7 @@
       return false;
     }
 
-    if (config.hansAutoPick && fpYes) {
+    if ((config.hansAutoPick || autoPickConditionArmed) && fpYes) {
       if (typeof fpYes.onclick === 'function') {
         fpYes.onclick({ stopPropagation: () => {} });
       } else {
@@ -7965,7 +8024,7 @@
     if (isHansAutoPickArmed()) return;
 
     // 僅在啟用自動選且處於戰鬥/選卡/暫停狀態時才主動觸發，避免大廳或結算時無效派發
-    if (!config.hansAutoPick) return;
+    if (!config.hansAutoPick && !autoPickConditionArmed) return;
     if (currentGameState !== 'IN_COMBAT' && currentGameState !== 'CARD_PICKER' && currentGameState !== 'PAUSED') return;
 
     // 若目前正處於 Lv 20 技能神祇挑選畫面，保留腳本/手動挑選空間，不觸發確認彈窗覆蓋畫面
@@ -8096,7 +8155,7 @@
 
   function handleCardPicker() {
     if (tryTriggerNativePickerAuto()) return;
-    if (!config.autoPickCard || isPickingCard) return;
+    if ((!config.autoPickCard && !autoPickConditionArmed) || isPickingCard) return;
     const picker = document.getElementById('picker');
     if (!picker || picker.classList.contains('hidden')) return;
 
@@ -9719,6 +9778,7 @@
 
     // ⚙️ 定期同步遊戲原生自動控制項 (國際版 / 台版 HANS)
     syncNativeGameOptions();
+    checkAutoPickConditions();
 
     // 📜 章節通關結尾「未完待續……」全域最高優先級攔截放行
     if (handleGlobalContinuanceDialog()) {
@@ -11321,6 +11381,7 @@
         <div class="ro-diff-footer">
           <label style="display:block">超過 <input type="number" id="ro-relogin-stuck" value="${config.autoReloginStuckMin||0}" min="0" style="width:60px"> 分鐘，若沒有動作就重新啟動運作（0=關閉）</label>
           <label style="display:block">超過 <input type="number" id="ro-pick-timeout" value="${config.autoPickTimeoutMin||0}" min="0" style="width:60px"> 分鐘以後，變自動選卡（選最高分）（0=關閉）</label>
+          <label style="display:block">或尋寶率總和到 <input type="number" id="ro-pick-discovery" value="${config.autoPickDiscoveryPct ?? 300}" min="0" style="width:60px"> % 以上，變自動選卡；出現「我很強，自動選」就勾（0=關閉）</label>
           <button class="ro-diff-btn-save" id="ro-diff-save-btn">💾 ${isEn ? 'Save & Close' : '儲存並關閉'}</button>
         </div>
       </div>
