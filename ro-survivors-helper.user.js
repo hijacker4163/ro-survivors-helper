@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.30
+// @version      2.0.24.31
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.30';
+  const SCRIPT_VERSION = '2.0.24.31';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2030,6 +2030,8 @@
     autoRaidQuickJoin: false, // 自動打副本團本（快速加入配對）
     autoRaidName: '',         // 指定副本名稱（空白=目前選取）
     raidFallbackChapter: 0,   // 副本不能打時改打的章節 (0: 自動, 1~5: 指定章節, -1: 不切換)
+    raidFarmStage: 'auto',    // 排副本先刷的關卡 ('auto': 跟目標關卡/自動, 其他: STAGES_CONFIG id)
+    raidFarmLap: -2,          // 排副本先刷的周目 (-2: 跟目標周目, -1: 最新解鎖, 0: 維持當前, 1~N: 指定)
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
     autoAcceptPartyCheck: false, // 🤝 組隊自動同意出發 (相容性保留)
     autoReParty: false,          // 👥 場次結束自動退隊並重新組隊 (相容性保留)
@@ -5385,14 +5387,25 @@
     return true;
   }
 
+  // 排副本先刷哪一關：有指定 raidFarmStage 用它，否則跟目標關卡
+  function stageToPlay() {
+    if (isRaidMode() && config.raidFarmStage && config.raidFarmStage !== 'auto') return config.raidFarmStage;
+    return config.targetStage;
+  }
+  // 排副本先刷哪個周目：raidFarmLap -2 跟目標周目，其餘照設定
+  function lapToPlay() {
+    if (isRaidMode() && typeof config.raidFarmLap === 'number' && config.raidFarmLap !== -2) return config.raidFarmLap;
+    return config.targetLap;
+  }
   // 這一場要選的章節；0 代表維持遊戲目前的分頁
   function stageChapterToPlay() {
     if (!isRaidMode()) return config.targetChapter || 0;
     const tabs = [...document.querySelectorAll('#ch-tabs button[data-chtab]')]
       .filter(b => Number(b.dataset.chtab) !== RAID_CHAPTER && !b.disabled && !b.textContent.includes('🔒'))
       .map(b => Number(b.dataset.chtab));
+    const farmStage = STAGES_CONFIG.find(s => s.id === config.raidFarmStage);
     const stage = STAGES_CONFIG.find(s => s.id === config.targetStage);
-    const wanted = [config.targetChapter, config.raidFallbackChapter, stage && stage.chapter]
+    const wanted = [farmStage && farmStage.chapter, config.raidFallbackChapter, config.targetChapter, stage && stage.chapter]
       .find(ch => ch > 0 && ch !== RAID_CHAPTER);
     if (tabs.includes(wanted)) return wanted;
     const active = document.querySelector('#ch-tabs button[data-chtab].primary');
@@ -5635,7 +5648,8 @@
             });
           }
 
-          if (config.targetLap === -1) {
+          const lapWanted = lapToPlay();
+          if (lapWanted === -1) {
             // 模式 A：【自動挑戰最新已解鎖周目】(從後往前找最後一個未被鎖定 🔒 的周目按鈕)
             const unlockedTabs = allLapButtons.filter(b => !b.disabled && !b.textContent.includes('🔒') && !b.classList.contains('locked'));
             if (unlockedTabs.length > 0) {
@@ -5647,9 +5661,9 @@
                 return; // 等待下一幀渲染關卡
               }
             }
-          } else if (config.targetLap > 0) {
+          } else if (lapWanted > 0) {
             // 模式 B：【指定固定周目】(例如指定一周目或二周目；若被鎖定則降級使用最新可用周目)
-            let lapTab = lapTabsContainer.querySelector(`button[data-laptab="${config.targetLap}"]`);
+            let lapTab = lapTabsContainer.querySelector(`button[data-laptab="${lapWanted}"]`);
             if (lapTab && (lapTab.disabled || lapTab.textContent.includes('🔒') || lapTab.classList.contains('locked'))) {
               updateStatus(`⚠️ [台版] 目標周目尚未解鎖，降級切換至可用周目...`);
               const unlockedTabs = allLapButtons.filter(b => !b.disabled && !b.textContent.includes('🔒') && !b.classList.contains('locked'));
@@ -5661,13 +5675,14 @@
               return; // 等待下一幀切換渲染
             }
           }
-          // 模式 C：config.targetLap === 0 (維持遊戲當前已選周目，不主動點擊切換)
+          // 模式 C：lapWanted === 0 (維持遊戲當前已選周目，不主動點擊切換)
         }
       }
 
       // 檢查是否需要指定特定關卡 (非燈籠節且非 auto)
-      if (!isFestivalTarget && config.targetStage && config.targetStage !== 'auto') {
-        const targetCfg = STAGES_CONFIG.find(s => s.id === config.targetStage);
+      const stageIdToPlay = stageToPlay();
+      if (!isFestivalTarget && stageIdToPlay && stageIdToPlay !== 'auto') {
+        const targetCfg = STAGES_CONFIG.find(s => s.id === stageIdToPlay);
         // 副本備援章節與指定關卡不同章時，不套用指定關卡
         const isOtherChapter = isRaidMode() && targetCfg && targetCfg.chapter && ![0, targetCfg.chapter].includes(stageChapterToPlay());
         if (targetCfg && targetCfg.index >= 0 && !isOtherChapter) {
@@ -11033,6 +11048,24 @@
                 <option value="10" ${config.targetLap === 10 ? 'selected' : ''}>🔄 ${isEn ? 'Lap 10' : '十周目'}</option>
               </select>
             </div>
+            <div style="margin-top: 14px; border-top: 1px dashed #c7d3e3; padding-top: 10px;">
+              <div class="ro-diff-section-title" style="margin-bottom: 6px;">
+                <span>⚔️ ${isEn ? 'While Queued for Raid, Farm' : '排副本時先刷關卡 (配到自動進副本)'}</span>
+              </div>
+              <select class="ro-diff-select-input" id="ro-modal-raid-farm-chapter">
+                ${[[0,'📖 自動回一般關卡'],[1,'📖 改打第一章'],[2,'📖 改打第二章'],[3,'📖 改打第三章'],[4,'📖 改打第四章'],[5,'📖 改打第五章'],[-1,'⏸️ 留在大廳等（不刷）']].map(([v,t])=>`<option value="${v}" ${(config.raidFallbackChapter||0)===v?'selected':''}>${t}</option>`).join('')}
+              </select>
+              <select class="ro-diff-select-input" id="ro-modal-raid-farm-stage" style="margin-top:6px;">
+                <option value="auto" ${!config.raidFarmStage || config.raidFarmStage==='auto' ? 'selected' : ''}>🗺️ 跟目標關卡／自動最新關卡</option>
+                ${STAGES_CONFIG.filter(s=>s.id!=='auto' && (!config.raidFallbackChapter || config.raidFallbackChapter<0 || s.chapter===config.raidFallbackChapter)).map(s=>`<option value="${s.id}" ${config.raidFarmStage===s.id?'selected':''}>🗺️ 第${s.chapter}章 ${s.name}</option>`).join('')}
+              </select>
+              <select class="ro-diff-select-input" id="ro-modal-raid-farm-lap" style="margin-top:6px;">
+                <option value="-2" ${config.raidFarmLap===-2 || config.raidFarmLap===undefined ? 'selected' : ''}>🔄 周目跟目標周目</option>
+                <option value="-1" ${config.raidFarmLap===-1 ? 'selected' : ''}>🚀 自動挑戰最新已解鎖周目</option>
+                <option value="0" ${config.raidFarmLap===0 ? 'selected' : ''}>🔄 維持當前 (不主動切換)</option>
+                ${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${config.raidFarmLap===n?'selected':''}>🔄 ${n}周目</option>`).join('')}
+              </select>
+            </div>
             ` : ''}
           </div>
 
@@ -11389,6 +11422,28 @@
         saveConfig();
       };
     }
+
+    const raidFarmChSel = document.getElementById('ro-modal-raid-farm-chapter');
+    if (raidFarmChSel) raidFarmChSel.onchange = () => {
+      config.raidFallbackChapter = parseInt(raidFarmChSel.value, 10) || 0;
+      const panelSel = document.getElementById('ro-h-raid-fallback');
+      if (panelSel) panelSel.value = String(config.raidFallbackChapter);
+      // 章節變了，關卡清單跟著篩；已選關卡不在該章就回到自動
+      const stSel = document.getElementById('ro-modal-raid-farm-stage');
+      if (stSel) {
+        const keep = config.raidFarmStage || 'auto';
+        stSel.innerHTML = '<option value="auto">🗺️ 跟目標關卡／自動最新關卡</option>' +
+          STAGES_CONFIG.filter(s => s.id !== 'auto' && (!config.raidFallbackChapter || config.raidFallbackChapter < 0 || s.chapter === config.raidFallbackChapter))
+            .map(s => `<option value="${s.id}">🗺️ 第${s.chapter}章 ${s.name}</option>`).join('');
+        stSel.value = [...stSel.options].some(o => o.value === keep) ? keep : 'auto';
+        config.raidFarmStage = stSel.value;
+      }
+      saveConfig();
+    };
+    const raidFarmStageSel = document.getElementById('ro-modal-raid-farm-stage');
+    if (raidFarmStageSel) raidFarmStageSel.onchange = () => { config.raidFarmStage = raidFarmStageSel.value || 'auto'; saveConfig(); };
+    const raidFarmLapSel = document.getElementById('ro-modal-raid-farm-lap');
+    if (raidFarmLapSel) raidFarmLapSel.onchange = () => { config.raidFarmLap = parseInt(raidFarmLapSel.value, 10); if (isNaN(config.raidFarmLap)) config.raidFarmLap = -2; saveConfig(); };
 
     // 升級方式與開箱事件
     const cardInstant = document.getElementById('ro-diff-card-instant');
