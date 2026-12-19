@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.31
+// @version      2.0.24.32
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.31';
+  const SCRIPT_VERSION = '2.0.24.32';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2029,6 +2029,7 @@
     autoEnterMap: true,       // 自動進入怪獸地圖
     autoRaidQuickJoin: false, // 自動打副本團本（快速加入配對）
     autoRaidName: '',         // 指定副本名稱（空白=目前選取）
+    raidClimbDifficulty: true, // 從最難的打起，次數用完往下一個難度
     raidFallbackChapter: 0,   // 副本不能打時改打的章節 (0: 自動, 1~5: 指定章節, -1: 不切換)
     raidFarmStage: 'auto',    // 排副本先刷的關卡 ('auto': 跟目標關卡/自動, 其他: STAGES_CONFIG id)
     raidFarmLap: -2,          // 排副本先刷的周目 (-2: 跟目標周目, -1: 最新解鎖, 0: 維持當前, 1~N: 指定)
@@ -5247,7 +5248,7 @@
     raidJoinTries = { key: '', count: 0 };
   }
 
-  // 把遊戲的快速加入難度換成這次要排的；有換回傳 true
+  // 把遊戲的快速加入難度換成這次要排的（有次數的最難）；有換回傳 true
   function setRaidDifficulty(state) {
     const difficulty = raidDifficultyToPlay(state);
     if (!config.raidClimbDifficulty || !(state.info && state.info.qd) || (state.qdiff | 0) === difficulty) return false;
@@ -5440,19 +5441,25 @@
     if (readyBtn) return clickThrottled(readyBtn, '⚔️ 副本團本：已加入團，點擊準備好了...');
     const cancelMatchBtn = visibleBtn(t => t.includes('取消配對'));
     if (cancelMatchBtn) { raidAnyFilterDone = false; updateStatus(config.raidFallbackChapter === RAID_FALLBACK_OFF ? '⚔️ 副本團本：配對中，等待適合的團...' : '⚔️ 副本團本：配對中，等一下沒配到就先去刷關卡...'); return true; }
-    // 目前選的副本打完了，但還有別的可以打：換成可以打的那一個
     const raidState = window.RO_RAIDUI && typeof window.RO_RAIDUI.state === 'function' ? window.RO_RAIDUI.state() : null;
-    const choices = raidState ? raidChoices(raidState) : [];
-    const nextRaid = choices.some(c => c.id === raidState.sel && c.ok) ? null : choices.find(c => c.ok);
-    const nextCard = nextRaid && !raidState.g && document.querySelector(`#rs-list [data-rid="${nextRaid.id}"]`);
-    if (nextCard && nextCard.getBoundingClientRect().width > 0) {
-      return clickThrottled(nextCard, '⚔️ 副本團本：這個副本已打完，換下一個...');
-    }
     const isQueuedNow = Boolean(raidState && (raidState.pool || raidState.g));
-    if (raidState && !isQueuedNow && setRaidDifficulty(raidState)) return true;
+    if (isQueuedNow) raidAnyFilterDone = false; // 這次配對結束後，下次重新確認
     const quickBtn = visibleBtn(t => t.includes('快速加入'));
-    if (quickBtn) {
+    if (!quickBtn) raidAnyFilterDone = false;
+    if (quickBtn && !isQueuedNow) {
       const want = (config.autoRaidName || '').trim();
+      // 每次配對前依序確認：1) 先調成有次數的最難難度 2) 按「我能打的都可以」3) 快速加入
+      if (raidState && config.raidClimbDifficulty && raidState.info && raidState.info.qd) {
+        const targetDifficulty = raidDifficultyToPlay(raidState);
+        if ((raidState.qdiff | 0) !== targetDifficulty) {
+          if (!document.getElementById('rg-q-diff')) {
+            updateStatus(`⚔️ 副本團本：等待難度選單，先調成【${RAID_DIFFICULTY_NAMES[targetDifficulty]}】...`);
+            return true;
+          }
+          setRaidDifficulty(raidState);
+          return true; // 下一輪確認 qdiff 已切過去才繼續
+        }
+      }
       if (want) {
         const item = [...document.querySelectorAll('button, [class*=card], [class*=item], li')].find(el => {
           if (el.closest('#ro-helper-panel')) return false;
@@ -5460,16 +5467,21 @@
           return r.width > 0 && r.height > 0 && (el.textContent || '').trim().startsWith(want) && !el.classList.contains('sel') && !el.classList.contains('active');
         });
         if (item) return clickThrottled(item, `⚔️ 副本團本：選取副本「${want}」...`);
-      }
-      if (!want && !raidAnyFilterDone) {
+      } else if (!raidAnyFilterDone) {
         const anyBtn = visibleBtn(t => t.includes('我能打的都可以'));
-        if (anyBtn && !anyBtn.classList.contains('primary') && !anyBtn.classList.contains('active') && !anyBtn.classList.contains('sel') && anyBtn.getAttribute('aria-pressed') !== 'true') {
+        if (!anyBtn) {
+          updateStatus('⚔️ 副本團本：等待「我能打的都可以」按鈕，先不快速加入...');
+          return true;
+        }
+        const anyActive = anyBtn.classList.contains('primary') || anyBtn.classList.contains('active') ||
+          anyBtn.classList.contains('sel') || anyBtn.getAttribute('aria-pressed') === 'true';
+        if (!anyActive) {
           if (Date.now() - raidLastClickAt >= 2500) raidAnyFilterDone = true;
           return clickThrottled(anyBtn, '⚔️ 副本團本：選取「我能打的都可以」...');
         }
         raidAnyFilterDone = true;
       }
-      if (raidState && !isQueuedNow && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidState.sel, raidDifficultyToPlay(raidState));
+      if (raidState && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidState.sel, raidDifficultyToPlay(raidState));
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
     }
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
