@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.16
+// @version      2.0.24.17
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.16';
+  const SCRIPT_VERSION = '2.0.24.17';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4826,6 +4826,45 @@
   let raidNavDetour = 0, raidNavDetourUntil = 0, raidNavDetourFlip = 1;
   let raidNavKeyAt = 0, raidNavKeysActive = false;
   let raidPath = [], raidPathIdx = 0, raidPathPlanAt = 0, raidPathTargetX = 0, raidPathTargetY = 0, raidPathOk = false;
+  let raidDiagAt = 0, raidDiagText = '';
+
+  // 診斷：地形判定是否分得出牆、遊戲物件裡隊友/實體陣列在哪
+  function raidDiagnostic(game, player, boss) {
+    const now = performance.now();
+    if (now - raidDiagAt < 2000 && raidDiagText) return raidDiagText;
+    raidDiagAt = now;
+    let walkInfo = 'walkable無';
+    if (game.walk && typeof game.walk.walkable === 'function') {
+      let ok = 0, total = 0;
+      for (let dy = -450; dy <= 450; dy += 90) for (let dx = -450; dx <= 450; dx += 90) {
+        total++;
+        try { if (game.walk.walkable(player.x + dx, player.y + dy)) ok++; } catch (e) {}
+      }
+      let lineOk = 0, lineTotal = 0;
+      const d = Math.hypot(boss.x - player.x, boss.y - player.y);
+      const steps = Math.min(60, Math.max(1, Math.floor(d / 90)));
+      for (let i = 1; i < steps; i++) {
+        lineTotal++;
+        const t = i / steps;
+        try { if (game.walk.walkable(player.x + (boss.x - player.x) * t, player.y + (boss.y - player.y) * t)) lineOk++; } catch (e) {}
+      }
+      walkInfo = `地形${ok}/${total} 直線${lineOk}/${lineTotal}`;
+    }
+    const arrays = [];
+    try {
+      for (const k of Object.keys(game)) {
+        const v = game[k];
+        if (Array.isArray(v) && v.length) {
+          const sample = v.find(e => e && typeof e === 'object');
+          if (sample && typeof sample.x === 'number' && typeof sample.y === 'number') arrays.push(`${k}:${v.length}`);
+        }
+      }
+    } catch (e) {}
+    const walkKeys = game.walk ? Object.keys(game.walk).slice(0, 12).join(',') : '無';
+    raidDiagText = `${walkInfo} 實體陣列[${arrays.slice(0, 8).join(' ') || '無'}] walk鍵[${walkKeys}]`;
+    console.log('[RO RaidDiag]', raidDiagText, 'player', Math.round(player.x), Math.round(player.y), 'boss', Math.round(boss.x), Math.round(boss.y));
+    return raidDiagText;
+  }
 
   // A* 最佳路線：用遊戲 walkable 掃格建圖，算繞牆最短路徑
   function planRaidPath(game, sx, sy, gx, gy) {
@@ -9010,11 +9049,12 @@
           pressMoveKeys(keys, 800, () => {});
           raidNavKeysActive = true;
         }
+        const diag = raidDiagnostic(game, player, activeBoss);
         updateStatus(followMate
-          ? `${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px, 隊友偵測 ${mateCount})...`
+          ? `${mapLabel} 🧭 跟隨隊友前往王 [${navName}] (王距離 ${Math.round(targetDist)}px) ${diag}`
           : raidPathOk
-            ? `${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px)...`
-            : `${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px)...`);
+            ? `${mapLabel} 🧭 尋路前往王 [${navName}] (路徑點剩 ${Math.max(0, raidPath.length - raidPathIdx)}, 距離 ${Math.round(targetDist)}px) ${diag}`
+            : `${mapLabel} 🧭 尋路失敗直線前往王 [${navName}] (距離 ${Math.round(targetDist)}px) ${diag}`);
         return true;
       }
       if (raidNavKeysActive) { raidNavKeysActive = false; releaseAllMovementKeys(); }
