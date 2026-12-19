@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.36
+// @version      2.0.24.37
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.36';
+  const SCRIPT_VERSION = '2.0.24.37';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -5160,16 +5160,30 @@
     if ((raid.dmax | 0) < difficulty) return false; // 沒解鎖到這個難度，調過去也沒用
     const isHell = difficulty >= 2;
     const used = !isHell ? raid.dused : Array.isArray(raid.hu) ? raid.hu[difficulty - 2] : raid.hused;
-    if (used == null) return false; // 次數資料沒給，無法確認能打，不當作能打
+    // 次數欄位沒給不等于不能打：dmax 已證明解鎖到這個難度，遊戲選單也顯示剩餘次數；
+    // 先前把缺欄位判死，地獄剩 1/1 卻被跳過只排惡夢。缺欄位交給伺服器擋。
+    if (used == null) return true;
     return (used | 0) < ((isHell ? raid.hday : raid.dday) || 1);
   }
 
-  // 遊戲難度選單裡該難度被停用或不存在，就是遊戲判定不能選；選單還沒開時不擋
+  // 遊戲難度選單是地面真相：option 沒鎖、沒停用、文字顯示今天還有剩，就是能選。
+  // 對不到 option（value 格式不同）不擋，避免把能打的地獄誤判成不能選。
+  const RAID_DIFFICULTY_OPTION_NAMES = ['普通', '惡夢', '地獄', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
   function raidDifficultySelectable(difficulty) {
     const select = document.getElementById('rg-q-diff');
     if (!select) return true;
-    const option = [...select.options].find(o => Number(o.value) === difficulty);
-    return Boolean(option && !option.disabled);
+    const name = RAID_DIFFICULTY_OPTION_NAMES[difficulty];
+    const option = [...select.options].find(o => Number(o.value) === difficulty)
+      || [...select.options].find(o => {
+        const text = (o.textContent || '').trim().replace(/^🔒\s*/, '');
+        return text === name || text.startsWith(name + '・') || text.startsWith(name + '·');
+      });
+    if (!option) return true;
+    const text = option.textContent || '';
+    // 只擋鎖定/停用；「今天剩」是目前選中副本的次數，不能拿來擋其他副本，
+    // 次數由每個副本自己的 dused/hu 判定。
+    if (option.disabled || text.includes('🔒') || text.includes('要先通關')) return false;
+    return true;
   }
 
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
