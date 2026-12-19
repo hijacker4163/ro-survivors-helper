@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.12
+// @version      2.0.24.13
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.12';
+  const SCRIPT_VERSION = '2.0.24.13';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4822,6 +4822,8 @@
 
   let raidLastClickAt = 0;
   let raidAnyFilterDone = false;
+  let raidNavLastX = null, raidNavLastY = null, raidNavLastAt = 0;
+  let raidNavDetour = 0, raidNavDetourUntil = 0, raidNavDetourFlip = 1;
   function raidQuickJoinTick() {
     if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
@@ -8864,6 +8866,45 @@
 
       const targetDist = Math.hypot(player.x - activeBoss.x, player.y - activeBoss.y);
       const targetRadius = priorityTarget.targetRadius || config.bossKitingRadius || 220;
+
+      // 長距離找王 (團本王在地圖另一端)：近距離探針分數在遠距離失效，改直接朝王方向下移動指令
+      if (targetDist > 600) {
+        const nowMs = performance.now();
+        if (raidNavLastX !== null && nowMs - raidNavLastAt > 1500) {
+          const moved = Math.hypot(player.x - raidNavLastX, player.y - raidNavLastY);
+          if (moved < 12 && nowMs > raidNavDetourUntil) {
+            raidNavDetourFlip = -raidNavDetourFlip;
+            raidNavDetour = raidNavDetourFlip * Math.PI / 3;
+            raidNavDetourUntil = nowMs + 1200;
+          }
+          raidNavLastX = player.x; raidNavLastY = player.y; raidNavLastAt = nowMs;
+        } else if (raidNavLastX === null) {
+          raidNavLastX = player.x; raidNavLastY = player.y; raidNavLastAt = nowMs;
+        }
+        const baseAngle = Math.atan2(activeBoss.y - player.y, activeBoss.x - player.x);
+        const detour = nowMs < raidNavDetourUntil ? raidNavDetour : 0;
+        const offsets = [detour, 0, Math.PI/6, -Math.PI/6, Math.PI/3, -Math.PI/3, Math.PI/2, -Math.PI/2];
+        let bestWp = null, bestScore = -Infinity;
+        for (const off of offsets) {
+          const a = baseAngle + off;
+          const wx = player.x + Math.cos(a) * 260;
+          const wy = player.y + Math.sin(a) * 260;
+          const mx = player.x + Math.cos(a) * 90;
+          const my = player.y + Math.sin(a) * 90;
+          if (game.walk && typeof game.walk.walkable === 'function') {
+            if (!game.walk.walkable(mx, my)) continue;
+          }
+          const danger = evaluateDangerPenalty(wx, wy, hazards, enemies);
+          const score = Math.cos(off - detour) * 1000 - danger * 0.01;
+          if (score > bestScore) { bestScore = score; bestWp = { x: wx, y: wy }; }
+        }
+        if (!bestWp) bestWp = { x: activeBoss.x, y: activeBoss.y };
+        issueMoveOrder(bestWp.x, bestWp.y);
+        const navName = priorityTarget.label || (activeBoss.def && activeBoss.def.name) || activeBoss.name || '首領';
+        updateStatus(`${mapLabel} 🧭 前往王的位置 [${navName}] (距離 ${Math.round(targetDist)}px)...`);
+        return true;
+      }
+      raidNavLastX = null;
       const speedMult = priorityTarget.orbitSpeedMult || 0.45;
       orbitalAngle += orbitalAngularSpeed * speedMult;
 
