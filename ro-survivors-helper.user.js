@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.10
+// @version      2.0.24.11
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.10';
+  const SCRIPT_VERSION = '2.0.24.11';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2024,6 +2024,8 @@
     autoSellKeepNameStat: '',
     autoSellTier: 0,
     autoEnterMap: true,       // 自動進入怪獸地圖
+    autoRaidQuickJoin: false, // 自動打副本團本（快速加入配對）
+    autoRaidName: '',         // 指定副本名稱（空白=目前選取）
     partyEnabled: false,      // 👥 組隊功能總開關 (求穩整合版)
     autoAcceptPartyCheck: false, // 🤝 組隊自動同意出發 (相容性保留)
     autoReParty: false,          // 👥 場次結束自動退隊並重新組隊 (相容性保留)
@@ -4815,6 +4817,51 @@
     note('核對 ' + selected.size + ' 件裝備的商人報價…');
     btn.click();
     return true;
+  }
+
+
+  let raidLastClickAt = 0;
+  function raidQuickJoinTick() {
+    if (!IS_HANS_SERVER || !config.enabled || !(config.autoRaidQuickJoin || config.targetChapter === 99)) return false;
+    if (!document.body.classList.contains('in-lobby')) return false;
+    const visibleBtn = (pred) => [...document.querySelectorAll('button')].find(b => {
+      if (b.closest('#ro-helper-panel') || b.disabled || b.classList.contains('hidden')) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && pred((b.textContent || '').trim());
+    });
+    const clickThrottled = (btn, status) => {
+      const now = Date.now();
+      if (now - raidLastClickAt < 2500) { updateStatus(status); return true; }
+      raidLastClickAt = now;
+      updateStatus(status);
+      btn.click();
+      return true;
+    };
+    const readyBtn = visibleBtn(t => t === '準備好了');
+    if (readyBtn) return clickThrottled(readyBtn, '⚔️ 副本團本：已加入團，點擊準備好了...');
+    const cancelMatchBtn = visibleBtn(t => t.includes('取消配對'));
+    if (cancelMatchBtn) { updateStatus('⚔️ 副本團本：配對中，等待適合的團...'); return true; }
+    const quickBtn = visibleBtn(t => t.includes('快速加入'));
+    if (quickBtn) {
+      const want = (config.autoRaidName || '').trim();
+      if (want) {
+        const item = [...document.querySelectorAll('button, [class*=card], [class*=item], li')].find(el => {
+          if (el.closest('#ro-helper-panel')) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && (el.textContent || '').trim().startsWith(want) && !el.classList.contains('sel') && !el.classList.contains('active');
+        });
+        if (item) return clickThrottled(item, `⚔️ 副本團本：選取副本「${want}」...`);
+      }
+      return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
+    }
+    const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
+    if (managerBtn) return clickThrottled(managerBtn, '⚔️ 副本團本：前往遠征副本管理員...');
+    const dungeonTab = document.querySelector('#ch-tabs button[data-chtab="99"]');
+    if (dungeonTab && !dungeonTab.classList.contains('primary') && !dungeonTab.classList.contains('active') && !dungeonTab.disabled) {
+      return clickThrottled(dungeonTab, '⚔️ 副本團本：切換至副本分頁...');
+    }
+    if (dungeonTab) { updateStatus('⚔️ 副本團本：等待副本視窗...'); return true; }
+    return false;
   }
 
   function handleEnterMap() {
@@ -9103,6 +9150,7 @@
         if (handlePartyFlow()) {
           break;
         }
+        if (raidQuickJoinTick()) break;
         handleEnterMap();
         break;
       case 'CARD_PICKER':
@@ -11091,7 +11139,7 @@
     const stage = directChild('ro-h-open-diff-btn');
     if (stage) stage.classList.add('ro-ui-stage');
     const sections = [
-      ['town', '回村與出發', 'Town & departure', ['ro-h-enter-map', 'ro-h-restart', 'ro-sale', 'ro-synth']],
+      ['town', '回村與出發', 'Town & departure', ['ro-h-enter-map', 'ro-h-raid-row', 'ro-h-restart', 'ro-sale', 'ro-synth']],
       ['battle', '戰鬥與選卡', 'Combat & card choices', ['ro-h-job-toggle-btn', 'ro-h-job-skills-container', 'ro-h-auto-movement', 'ro-h-pick-card', 'ro-h-delay', 'ro-h-loot-roll']],
       ['advanced', '登入、背景與組隊', 'Login, background & party', ['ro-h-lobby', 'ro-h-resume', 'ro-h-background-mode', 'ro-h-auto-login', 'ro-h-reload-lobby-idle', 'ro-h-party-enabled', 'ro-h-reset-solo-btn', 'ro-h-festival-gacha', 'ro-h-test-btn']]
     ];
@@ -11944,6 +11992,17 @@
           </label>
         </div>
 
+        <div class="ro-h-row-group" id="ro-h-raid-row">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="ro-h-label">⚔️ 自動打副本團本（快速加入）</span>
+            <label class="ro-h-switch">
+              <input type="checkbox" id="ro-h-raid-quick" ${config.autoRaidQuickJoin ? 'checked' : ''}>
+              <span class="ro-h-slider"></span>
+            </label>
+          </div>
+          <input type="text" class="ro-h-input" id="ro-h-raid-name" value="${(config.autoRaidName||'').replace(/"/g,'&quot;')}" placeholder="副本名稱（空白=目前選取）" style="width:100%;margin-top:4px;box-sizing:border-box">
+        </div>
+
                 <!-- 👥 組隊功能 (求穩整合版) -->
         <div class="ro-h-row-group">
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -12460,6 +12519,10 @@
     pickCb.onchange = () => { config.autoPickCard = pickCb.checked; saveConfig(); };
     // 隱藏選卡與智慧重刷綁定已移除
     restartCb.onchange = () => { config.autoRestart = restartCb.checked; saveConfig(); };
+    const raidQuickCb = document.getElementById('ro-h-raid-quick');
+    if (raidQuickCb) raidQuickCb.onchange = () => { config.autoRaidQuickJoin = raidQuickCb.checked; saveConfig(); };
+    const raidNameInput = document.getElementById('ro-h-raid-name');
+    if (raidNameInput) raidNameInput.oninput = () => { config.autoRaidName = raidNameInput.value.trim(); saveConfig(); };
 
     const lootRollCb = document.getElementById('ro-h-loot-roll');
     const lootModeSel = document.getElementById('ro-h-loot-mode');
