@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.21
+// @version      2.0.24.22
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.21';
+  const SCRIPT_VERSION = '2.0.24.22';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2011,6 +2011,7 @@
     autoCardSynthRecipes: [],
     autoSellEnabled: false,
     autoSellQualities: [],
+    autoSellKeepQualities: [],
     autoSellKeepStats: [],
     autoSellKeepNames: '',
     autoSellKeepSlotFilters: ['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'],
@@ -2141,6 +2142,8 @@
         merged.autoSellEnabled = merged.autoSellEnabled === true;
         merged.autoSellQualities = Array.isArray(merged.autoSellQualities)
           ? [...new Set(merged.autoSellQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
+        merged.autoSellKeepQualities = Array.isArray(merged.autoSellKeepQualities)
+          ? [...new Set(merged.autoSellKeepQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
         if (!Number.isInteger(merged.autoSellTier) || merged.autoSellTier < 1 || merged.autoSellTier > 11) merged.autoSellTier = 0;
 
         // 依使用者需求：每次重整網頁時，統計數據 (進圖、通關、失敗、中斷) 自動重置為 0，保持當前會話全新統計
@@ -4382,6 +4385,16 @@
 
   // HANS merchant automation.
   const sellNames = ['普通', '優良', '稀有', '史詩', '傳說'];
+  // 保留判斷：等階為「Tier 以上」；保留品質未勾=不限；兩者與詞綴/名稱條件須同時符合。
+  // itemTier=0 或 itemQuality=-1 表示無法辨識，該項不擋保留（避免誤賣）。
+  function roKeepDecision(cfg, itemTier, itemQuality, hasStatFilter, keepByStat, keepByName) {
+    if (cfg.autoSellKeepEnabled === false) return false;
+    const keepQualities = cfg.autoSellKeepQualities || [];
+    const tierOk = !cfg.autoSellTier || itemTier === 0 || itemTier >= cfg.autoSellTier;
+    const qualityOk = !keepQualities.length || itemQuality === -1 || keepQualities.includes(itemQuality);
+    const keepByTierQualityOnly = (cfg.autoSellTier > 0 || keepQualities.length > 0) && !hasStatFilter && !keepByName;
+    return (keepByTierQualityOnly || keepByStat || keepByName) && tierOk && qualityOk;
+  }
   let sale = { phase: 'ready' };
   const merchantName = /^(裝備|礦石)商人$/;
   const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
@@ -4410,7 +4423,7 @@
   function applySaleSettings(event) {
     const panel = event.currentTarget;
     config.autoSellEnabled = panel.querySelector('#ro-sale-on').checked;
-    config.autoSellQualities = [...panel.querySelectorAll('[data-quality]:checked')].map(input => Number(input.dataset.quality));
+    config.autoSellKeepQualities = [...panel.querySelectorAll('[data-keep-quality]:checked')].map(input => Number(input.dataset.keepQuality));
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
     config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
     config.autoSellKeepEnabled = panel.querySelector('#ro-keep-enabled')?.checked !== false;
@@ -4616,8 +4629,10 @@
               const hasAnyKeepFilter = hasStatFilter || keepNames.length > 0;
               const keepByStat = config.autoSellKeepEnabled !== false && hasStatFilter && keepByNameStat && keepStats.every(st => new RegExp(st + '\\s*[+＋]').test(detailText));
               const keepByName = config.autoSellKeepEnabled !== false && keepNames.some(n => detailText.includes(n));
-              const keepByTierOnly = config.autoSellKeepEnabled !== false && config.autoSellTier > 0 && !hasAnyKeepFilter;
-              const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0; const keepTierOk=!config.autoSellTier || itemTier===0 || itemTier>=config.autoSellTier; if (!((keepByTierOnly||keepByStat||keepByName)&&keepTierOk)) unprotectedIds.add(uid);
+              const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0;
+              const qM=(row.className||'').match(/\bq([0-4])\b/); let itemQuality=qM?Number(qM[1]):-1;
+              if (itemQuality===-1) { const dq=detailText.match(/(普通|優良|稀有|史詩|傳說)[^\n]{0,20}Tier\s*\d+/)||detailText.match(/Tier\s*\d+[^\n]{0,20}(普通|優良|稀有|史詩|傳說)/); if (dq) itemQuality=sellNames.indexOf(dq[1]); }
+              if (!roKeepDecision(config, itemTier, itemQuality, hasAnyKeepFilter, keepByStat, keepByName)) unprotectedIds.add(uid);
             }
         }
         return unprotectedIds;
@@ -4677,7 +4692,7 @@
 
   function merchantTick() {
     if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
-    const allowed = config.autoSellQualities;
+    const allowed = [0, 1, 2, 3, 4]; // 品質已改為保留條件，販賣涵蓋全部品質
     const limit = 11; const keepTier = config.autoSellTier;
     const note = showSaleStatus;
     const stop = skipMerchantSale;
@@ -4685,10 +4700,6 @@
     const now = Date.now();
     const shop = document.getElementById('shop-close')?.closest('.shop-window');
     if (sale.phase === 'ready') {
-      if (!allowed.length || !limit) {
-        note(!allowed.length && !limit ? '請選擇出售品質與 T 級上限' : !allowed.length ? '請選擇出售品質' : '請選擇 T 級上限');
-        return false;
-      }
       if (visible(shop)) {
         note('等待目前的商店關閉後再自動販賣');
         return true;
@@ -12356,16 +12367,15 @@
         ${IS_HANS_SERVER ? `
         <div id="ro-sale" style="padding:9px;background:#f2f6fa;border-radius:8px;color:#182945;font-size:13px;max-width:100%;overflow:hidden;word-break:break-word">
           <label><input type="checkbox" id="ro-sale-on" ${config.autoSellEnabled ? 'checked' : ''}> 自動賣裝備（啟動及每局回城）</label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">
-            ${sellNames.map((name,q) => `<label><input type="checkbox" data-quality="${q}" ${config.autoSellQualities.includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
-          </div>
           <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備 等階
             <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
               <option value="">全部等階</option>
-              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + '</option>').join('')}
+              ${Array.from({length:11}, (_,i) => '<option value="' + (i+1) + '"' + (config.autoSellTier === i+1 ? ' selected' : '') + '>T' + (i+1) + '以上</option>').join('')}
             </select>
           </label>
-          
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">保留品質（未勾=不限）：
+            ${sellNames.map((name,q) => `<label><input type="checkbox" data-keep-quality="${q}" ${(config.autoSellKeepQualities||[]).includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
+          </div>
           <div>先選職業，再選詞綴與裝備</div>
           <div>名稱數值 任一（可多選）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<label><input type='checkbox' data-keep-name-stat='${st}' ${(config.autoSellKeepNameStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
           <div>隨機詞綴（複選）：${['STR','AGI','VIT','INT','DEX','LUK','暴擊率','急速','範圍','穿透率','HP','護甲','移動速度','閃避'].map(st=>`<label><input type="checkbox" data-keep-stat="${st}" ${(config.autoSellKeepStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
