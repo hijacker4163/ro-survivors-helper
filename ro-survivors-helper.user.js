@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.48
+// @version      2.0.24.49
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.48';
+  const SCRIPT_VERSION = '2.0.24.49';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4401,11 +4401,41 @@
   let sale = { phase: 'ready' };
   const merchantName = /^(裝備|礦石)商人$/;
   const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
-  const shopWindowEl = () => document.getElementById('shop-close')?.closest('.shop-window');
+  const shopWindowEl = () => {
+    const byClose = document.getElementById('shop-close')?.closest('.shop-window');
+    if (saleElementVisible(byClose)) return byClose;
+    const byClass = [...document.querySelectorAll('.shop-window')].find(el => saleElementVisible(el));
+    if (byClass) return byClass;
+    const items = document.getElementById('shop-items');
+    return saleElementVisible(items) ? items.closest('.shop-window') || items.parentElement : byClose;
+  };
   const isShopWindowOpen = () => saleElementVisible(shopWindowEl());
-  // 賣完/略過後進入 closing：確認商店視窗真的消失才進 done，沒關就補點關閉。
-  function beginClosingShop(message) {
-    sale = { phase: 'closing', message, start: Date.now(), next: 0 };
+  // 關閉按鈕多重定位：id 找不到就找商店視窗內文字為「關閉」的按鈕，確保補點真的點到。
+  function findShopCloseButton(shop) {
+    const usable = el => el && saleElementVisible(el) && !el.disabled;
+    const candidates = [
+      shop?.querySelector('#shop-close'),
+      document.getElementById('shop-close'),
+      shop?.querySelector('[data-shop="close"], .shop-close, #shop-close-btn'),
+      ...(shop ? [...shop.querySelectorAll('button')] : []),
+      ...document.querySelectorAll('button'),
+    ];
+    return candidates.find(el => usable(el) && (el.id === 'shop-close' || el.dataset?.shop === 'close' ||
+      el.classList?.contains('shop-close') || (el.innerText || el.textContent || '').trim() === '關閉')) || null;
+  }
+  function clickShopClose(shop) {
+    const btn = findShopCloseButton(shop || shopWindowEl());
+    if (!btn) return false;
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      try { btn.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })); } catch (e) {}
+    }
+    btn.click();
+    return true;
+  }
+  // 賣完/略過/無可賣後進入 closing：確認商店視窗真的消失才結束，沒關就補點關閉。
+  // afterClose='ready' 表示關完重新跑販賣流程（商店先被打開、還沒掃描時）。
+  function beginClosingShop(message, afterClose) {
+    sale = { phase: 'closing', message, afterClose: afterClose || 'done', start: Date.now(), next: 0 };
     showSaleStatus(message + '（關閉商店中…）');
     return true;
   }
@@ -4425,7 +4455,7 @@
       if (saleElementVisible(dialog) && merchantName.test(dialog.querySelector('#npc-name')?.innerText.trim()) &&
           offer.includes('賣給我如何？') && saleElementVisible(cancel) && !cancel.disabled) cancel.click();
     }
-    if (saleElementVisible(shop)) shop.querySelector('#shop-close')?.click();
+    if (saleElementVisible(shop)) clickShopClose(shop);
     return beginClosingShop('本次略過販賣：' + reason);
   }
 
@@ -4730,7 +4760,12 @@
   }
 
   function merchantTick() {
-    if (sale.phase === 'done' || (!config.autoSellEnabled && !['sent', 'closing'].includes(sale.phase))) return false;
+    // 賣裝已結束但商店還開著（無可賣/賣完沒關掉）：自動關窗，不要卡在等待關閉。
+    if (sale.phase === 'done') {
+      if (config.enabled && isShopWindowOpen()) return beginClosingShop('商店視窗未關，自動關閉');
+      return false;
+    }
+    if (!config.autoSellEnabled && !['sent', 'closing'].includes(sale.phase)) return false;
     const allowed = [0, 1, 2, 3, 4]; // 品質已改為保留條件，販賣涵蓋全部品質
     const limit = 11; const keepTier = config.autoSellTier;
     const note = showSaleStatus;
@@ -4741,21 +4776,28 @@
     if (sale.phase === 'closing') {
       if (!visible(shop)) {
         const message = sale.message;
-        sale = { phase: 'done' };
+        sale = { phase: sale.afterClose === 'ready' ? 'ready' : 'done' };
         note(message);
         return true;
       }
+      let clicked = true;
       if (now >= (sale.next || 0)) {
-        shop.querySelector('#shop-close')?.click();
+        clicked = clickShopClose(shop);
+        if (!clicked) {
+          // 找不到關閉按鈕時用 Esc 兜底，並在狀態列講明，方便截圖定位。
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+        }
         sale.next = now + 800;
+        sale.closeClicked = clicked;
       }
-      note(sale.message + '（等待商店關閉…）');
+      note(sale.message + (sale.closeClicked === false ? '（找不到關閉按鈕，已按 Esc…）' : '（等待商店關閉…）'));
       return true;
     }
     if (sale.phase === 'ready') {
       if (visible(shop)) {
-        note('等待目前的商店關閉後再自動販賣');
-        return true;
+        // 商店先開著、還沒掃描：先關掉再照正常流程走去商人，不要一直等。
+        return beginClosingShop('商店已開著，先關閉再自動販賣', 'ready');
       }
       if (visible(document.getElementById('charpanel'))) {
         note('等待角色背包關閉後再檢查 Tier');
@@ -4799,7 +4841,7 @@
     const cells = () => [...shop.querySelectorAll('#shop-items > .shop-cell')];
     const picked = () => cells().filter(c => c.classList.contains('picked'));
     const finish = text => {
-      get('#shop-close')?.click();
+      clickShopClose(shop);
       return beginClosingShop(text);
     };
     const sameSelection = (ids, total) => {
@@ -10078,7 +10120,7 @@
       case 'STAGES_WINDOW':
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
-        if (IS_HANS_SERVER && (state === 'LOBBY' ||
+        if (IS_HANS_SERVER && (state === 'LOBBY' || isShopWindowOpen() || sale.phase === 'closing' ||
             (state === 'NPC_DIALOG' && ['opening', 'scan', 'confirm', 'sent', 'closing'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
