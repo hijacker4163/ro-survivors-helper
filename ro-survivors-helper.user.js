@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.43
+// @version      2.0.24.47
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.43';
+  const SCRIPT_VERSION = '2.0.24.47';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2010,6 +2010,7 @@
     autoSellEnabled: false,
     autoSellQualities: [],
     autoSellKeepQualities: [],
+    autoSellKeepDifficulties: [1, 2, 3, 4, 5], // 副本難度裝符合保留品質才不賣：1 惡夢、2~5 地獄Ⅰ~Ⅳ
     autoSellKeepStats: [],
     autoSellKeepNames: '',
     autoSellKeepSlotFilters: ['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'],
@@ -2147,6 +2148,8 @@
           ? [...new Set(merged.autoSellQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
         merged.autoSellKeepQualities = Array.isArray(merged.autoSellKeepQualities)
           ? [...new Set(merged.autoSellKeepQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
+        merged.autoSellKeepDifficulties = Array.isArray(merged.autoSellKeepDifficulties)
+          ? [...new Set(merged.autoSellKeepDifficulties.filter(d => Number.isInteger(d) && d >= 1 && d <= 5))] : [1, 2, 3, 4, 5];
         if (!Number.isInteger(merged.autoSellTier) || merged.autoSellTier < 1 || merged.autoSellTier > 11) merged.autoSellTier = 0;
 
         // 依使用者需求：每次重整網頁時，統計數據 (進圖、通關、失敗、中斷) 自動重置為 0，保持當前會話全新統計
@@ -4431,8 +4434,23 @@
     return (keepByTierQualityOnly || keepByStat || keepByName) && tierOk && qualityOk;
   }
 
+  // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~5 地獄Ⅰ~Ⅳ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
+  const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
+  function gearDifficultyOfCell(cell) {
+    const mark = /(?:^|\s)s-dg([1-5])(?:\s|$)/.exec(cell.querySelector('.bgp [class*="s-dg"]')?.className || '');
+    return mark ? Number(mark[1]) : 0;
+  }
+  function gearDifficultyOfText(text) {
+    const mark = /・(惡夢|地獄([ⅠⅡⅢⅣ]?))/.exec(text || '');
+    if (!mark) return 0;
+    return mark[1] === '惡夢' ? 1 : 2 + Math.max(0, 'ⅠⅡⅢⅣ'.indexOf(mark[2] || 'Ⅰ'));
+  }
+  // 勾選的難度還要符合保留品質才不賣（保留品質未勾=不限，品質無法辨識不誤賣）
+  const isKeptDifficulty = (difficulty, itemQuality = -1) => difficulty > 0 && (config.autoSellKeepDifficulties || []).includes(difficulty) && (!(config.autoSellKeepQualities || []).length || itemQuality === -1 || config.autoSellKeepQualities.includes(itemQuality));
+
   function applySaleSettings(event) {
     const panel = event.currentTarget;
+    config.autoSellKeepDifficulties = [...panel.querySelectorAll('[data-keep-difficulty]:checked')].map(input => Number(input.dataset.keepDifficulty));
     config.autoSellEnabled = panel.querySelector('#ro-sale-on').checked;
     config.autoSellKeepQualities = [...panel.querySelectorAll('[data-keep-quality]:checked')].map(input => Number(input.dataset.keepQuality));
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
@@ -4624,7 +4642,7 @@
         const unprotectedIds = new Set();
         for (const uid of tierIds) {
           const row = inventoryRow(uid);
-          if (!row) continue;
+          if (!row || isKeptDifficulty(gearDifficultyOfCell(row), (() => { const m = (row.className || '').match(/\bq([0-4])\b/); return m ? Number(m[1]) : -1; })())) continue;
           // HANS uses the 'locked' CSS class for job-restricted gear. The lock button
           // shows whether the selected item actually has sale protection.
           const alreadySelected = row.classList.contains('sel');
@@ -4827,7 +4845,7 @@
       const marked = find();
       if (!marked?.classList.contains('picked')) return stop('無法確認選取');
       const detail = get('#shop-info')?.innerText || '';
-      if (!fresh ||
+      if (!fresh || isKeptDifficulty(gearDifficultyOfText(detail), item.quality) ||
           !detail.includes(sellNames[item.quality]) || /已插卡|已鑲嵌|已精煉|已升星/.test(detail)) {
         marked.click();
         if (find()?.classList.contains('picked')) return stop('無法取消標記');
@@ -5225,23 +5243,80 @@
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
   const RAID_MAX_DIFFICULTY = 5;
   const RAID_DIFFICULTY_NAMES = ['普通', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
+  const RAID_SWEEP_MS = 20000;            // 先快速掃一輪：每個難度只排這麼久，有現成的團就直接進
+  const RAID_TRY_MS = 2 * 60000;          // 掃完都沒團，再從最難的開始每個難度排這麼久
+  const RAID_TRIED_MS = 30 * 60000;       // 每個難度都排過一輪後，隔這麼久才重新整輪排
+  const RAID_MAX_JOIN_TRIES = 3;          // 連按這麼多次都排不進去（戰力或點數不夠等）就先換難度
+  const RAID_JOIN_FAIL_MS = 10 * 60000;
+  const raidSweptAt = new Map();          // 難度 → 上次掃過的時間
+  const raidTriedAt = new Map();          // 難度 → 上次排到沒人的時間
+  const raidFailedUntil = new Map();      // 難度 → 排不進去，這個時間前先跳過
+  let raidJoinTries = { difficulty: -1, count: 0 };
+
+  const isRecentRaidMark = (marks, d) => marks.has(d) && Date.now() - marks.get(d) < RAID_TRIED_MS;
+  const isRaidDifficultyTried = d => isRecentRaidMark(raidTriedAt, d);
+  const isRaidDifficultyUnswept = d => !isRaidDifficultyTried(d) && !isRecentRaidMark(raidSweptAt, d);
+  const isRaidDifficultyFailed = d => (raidFailedUntil.get(d) || 0) > Date.now();
+
+  // 記錄按了卻排不進去的次數，太多次就先跳過這個難度，去排下一個
+  function countRaidJoinTry(difficulty) {
+    const count = raidJoinTries.difficulty === difficulty ? raidJoinTries.count + 1 : 1;
+    raidJoinTries = { difficulty, count };
+    if (count < RAID_MAX_JOIN_TRIES) return;
+    raidJoinTries = { difficulty: -1, count: 0 };
+    raidFailedUntil.set(difficulty, Date.now() + RAID_JOIN_FAIL_MS);
+    raidAnyFilterDone = false;
+    showToast(`⚔️ 【${RAID_DIFFICULTY_NAMES[difficulty]}】排不進去，10 分鐘內先排別的難度`, 5000);
+  }
+
   function raidChoicesAt(state, difficulty) {
     const all = Object.entries((state.info && state.info.raids) || {});
     const want = (config.autoRaidName || '').trim();
     const named = want ? all.filter(([id]) => (RAID_NAMES[id] || '').startsWith(want)) : [];
     // 難度選單只反映「目前選到的副本」，不能拿來判斷其他副本；選到後再由 prepareRaidChoice 核對
-    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: canQuickJoinRaid(raid, difficulty) }));
+    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: canQuickJoinRaid(raid, difficulty) && !isRaidDifficultyFailed(difficulty) }));
   }
 
-  // 這次要排的難度：由高到低第一個還有副本能打的
+  // 還有副本能打的難度，由高到低
+  function openRaidDifficulties(state) {
+    const all = Array.from({ length: RAID_MAX_DIFFICULTY + 1 }, (_, i) => RAID_MAX_DIFFICULTY - i);
+    return all.filter(d => raidChoicesAt(state, d).some(c => c.ok));
+  }
+
+  // 這次要排的難度：先掃還沒掃過的最高難度，再慢慢排還沒排過的最高難度；全部排過就挑最久沒排的
   function raidDifficultyToPlay(state) {
     if (!(state.info && state.info.qd)) return 0;
     if (!config.raidClimbDifficulty) return state.qdiff | 0;
-    const firstOpen = () => {
-      for (let d = RAID_MAX_DIFFICULTY; d >= 0; d--) if (raidChoicesAt(state, d).some(c => c.ok)) return d;
-      return -1;
-    };
-    return Math.max(0, firstOpen());
+    const open = openRaidDifficulties(state);
+    if (!open.length) return 0;
+    const next = open.find(isRaidDifficultyUnswept) ?? open.find(d => !isRaidDifficultyTried(d));
+    if (next !== undefined) return next;
+    return open.reduce((a, b) => (raidTriedAt.get(b) < raidTriedAt.get(a) ? b : a));
+  }
+
+  // 除了正在排的，還有哪些難度能排
+  function otherRaidDifficulties(state) {
+    if (!config.raidClimbDifficulty || !state.pool || !(state.info && state.info.qd)) return [];
+    return openRaidDifficulties(state).filter(d => d !== (state.pool.diff | 0));
+  }
+
+  // 掃 20 秒或排 2 分鐘沒人：還有沒排過的難度就換過去；已經去刷過一場關卡回來，也換一個難度排
+  function rotateSlowRaidQueue() {
+    const state = raidUiState();
+    if (!state || state.g || !state.pool || !raidQueuedAt) return false;
+    const queued = state.pool.diff | 0, isSweeping = isRaidDifficultyUnswept(queued);
+    if (Date.now() - raidQueuedAt < (isSweeping ? RAID_SWEEP_MS : RAID_TRY_MS)) return false;
+    const others = otherRaidDifficulties(state);
+    if (!others.length || !(hasFarmedInQueue || others.some(d => !isRaidDifficultyTried(d)))) return false;
+    const cancel = document.getElementById('rg-chip-x') || document.getElementById('rg-unq');
+    if (!cancel) return false;
+    (isSweeping ? raidSweptAt : raidTriedAt).set(queued, Date.now());
+    raidQueuedAt = 0;
+    hasFarmedInQueue = false;
+    raidAnyFilterDone = false;
+    cancel.click();
+    updateStatus(`⚔️ 副本團本：【${RAID_DIFFICULTY_NAMES[queued]}】暫時沒人，換【${RAID_DIFFICULTY_NAMES[raidDifficultyToPlay(state)]}】排...`);
+    return true;
   }
 
   const raidChoices = state => raidChoicesAt(state, raidDifficultyToPlay(state));
@@ -5274,7 +5349,11 @@
     if (card) return click(card, `⚔️ 副本團本：改選能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本「${RAID_NAMES[next.id] || next.id}」...`);
     if (setRaidDifficulty(state)) return true;
     if (!isSelectedOk || !document.getElementById('rg-q-diff') || raidDifficultySelectable(difficulty)) return false;
-    // 選單暫時鎖住時保留最高難度，等待遊戲更新。
+    // 選單鎖住：暫時忙碌就等；其他原因等幾秒還是鎖著，就先排別的難度
+    if (!RAID_BUSY_REASONS.includes(state.info.raids[state.sel].why) && Date.now() - raidLastClickAt >= 2500) {
+      raidLastClickAt = Date.now();
+      countRaidJoinTry(difficulty);
+    }
     updateStatus(`⚔️ 副本團本：遊戲暫時不能排【${RAID_DIFFICULTY_NAMES[difficulty]}】，等待中...`);
     return true;
   }
@@ -5310,7 +5389,12 @@
       ui.ask();
     }
     if (typeof ui.mt === 'function' && ui.mt()) return '副本維修，入口暫停';
-    if (state.g || state.pool) return '';
+    if (state.g || state.pool) {
+      // 排進去了：剛才的失敗次數不算
+      raidJoinTries = { difficulty: -1, count: 0 };
+      if (state.pool) raidFailedUntil.delete(state.pool.diff | 0);
+      return '';
+    }
     if (!state.on) {
       if (!raidOffSince) raidOffSince = now;
       return now - raidOffSince > RAID_OFF_GRACE_MS ? '副本目前沒有開放' : '';
@@ -5318,15 +5402,17 @@
     raidOffSince = 0;
     if (state.closed) return '副本目前沒有開放';
     const choices = raidChoices(state);
-    return choices.length && !choices.some(c => c.ok) ? '副本今天的次數已用完或條件不符' : '';
+    if (!choices.length || choices.some(c => c.ok)) return '';
+    const hasFailed = [...raidFailedUntil.keys()].some(isRaidDifficultyFailed);
+    return hasFailed ? '剩下的副本難度都排不進去，10 分鐘內會再試' : '副本今天的次數已用完或條件不符';
   }
 
   // ---- 排副本時先刷一般關卡 ----
   // 遊戲允許邊配對邊打關卡：副本開始時會自己存好關卡、拉人進副本，打完再接回原本那場
-  const RAID_QUEUE_WAIT_MS = 20000;         // 先在大廳等一下，馬上配得到就不用進關卡
+  const RAID_QUEUE_WAIT_MS = 20000;         // 每個難度都排過一輪後，換難度時只在大廳等這麼久
   const RAID_QUEUE_LOST_WAIT_MS = 180000;   // 伺服器若在進關卡後取消配對，改成每次先等這麼久
   const RAID_READY_GAP_MS = 5000;
-  let raidQueuedAt = 0, raidFarmSince = 0, isRaidQueueLost = false, raidReadyAt = 0, raidLeaderShown = null;
+  let raidQueuedAt = 0, raidFarmSince = 0, isRaidQueueLost = false, hasFarmedInQueue = false, raidReadyAt = 0, raidLeaderShown = null;
 
   const raidUiState = () => {
     const ui = window.RO_RAIDUI;
@@ -5337,6 +5423,7 @@
   let raidRunActive = false, raidLobbySince = 0;
   function raidLifecycleBlocked() {
     if (isInRaid()) {
+      if (!raidRunActive) { raidSweptAt.clear(); raidTriedAt.clear(); raidFailedUntil.clear(); } // 打完可能解鎖新難度，從最難的重新排
       raidRunActive = true;
       raidLobbySince = 0;
       return true;
@@ -5355,11 +5442,19 @@
     return false;
   }
 
+  // 排隊時要先在大廳等多久才去刷關：還有沒排過的難度就留下來排，全部排過沒人才去
+  function raidQueueWaitMs(state) {
+    const isRoundLeft = !state.g && otherRaidDifficulties(state).some(d => !isRaidDifficultyTried(d));
+    if (isRoundLeft) return RAID_TRY_MS * 3; // 平常 2 分鐘就會換難度；換不了時的保險
+    const wait = state.pool && isRaidDifficultyTried(state.pool.diff | 0) ? RAID_QUEUE_WAIT_MS : RAID_TRY_MS;
+    return isRaidQueueLost ? Math.max(wait, RAID_QUEUE_LOST_WAIT_MS) : wait;
+  }
+
   // 已經在排副本（配對中或在團裡等人）而且等了一陣子：可以先去刷關卡
   function canFarmWhileQueued() {
     if (!isRaidMode() || config.raidFallbackChapter === RAID_FALLBACK_OFF) return false;
     const state = raidUiState(), group = state && state.g;
-    if (!state || !(state.pool || group)) { raidQueuedAt = 0; return false; }
+    if (!state || !(state.pool || group)) { raidQueuedAt = 0; hasFarmedInQueue = false; return false; }
     const now = Date.now();
     if (!raidQueuedAt) raidQueuedAt = now;
     if (group) {
@@ -5367,7 +5462,7 @@
       // 倒數中就留著等出發；團長要自己按出發，不離開大廳
       if (group.state === 'count' || group.leader === state.meAid || !me || !me.ready) return false;
     }
-    return now - raidQueuedAt >= (isRaidQueueLost ? RAID_QUEUE_LOST_WAIT_MS : RAID_QUEUE_WAIT_MS);
+    return now - raidQueuedAt >= raidQueueWaitMs(state);
   }
 
   // 進了團但還沒準備：按「準備好了」（團的視窗收起來時先打開）
@@ -5392,6 +5487,7 @@
     if (!isRaidMode() || document.body.classList.contains('in-lobby')) return;
     const ui = window.RO_RAIDUI, state = raidUiState(), now = Date.now();
     if (!state || !raidFarmSince) return;
+    hasFarmedInQueue = true;
     if (now - (state.infoAt || 0) > RAID_INFO_STALE_MS && now - raidAskedAt > RAID_ASK_GAP_MS && typeof ui.ask === 'function') {
       raidAskedAt = now;
       ui.ask();
@@ -5484,6 +5580,7 @@
     if (blockReason) return leaveRaidForStages(blockReason);
     raidBlockShown = '';
     if (raidReadyTick()) return true;
+    if (rotateSlowRaidQueue()) return true;
     if (canFarmWhileQueued()) return leaveLobbyWhileQueued();
     const visibleBtn = (pred) => [...document.querySelectorAll('button')].find(b => {
       if (b.closest('#ro-helper-panel') || b.disabled || b.classList.contains('hidden')) return false;
@@ -5532,6 +5629,7 @@
         }
         raidAnyFilterDone = true;
       }
+      if (raidState && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidDifficultyToPlay(raidState));
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
     }
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
@@ -13027,6 +13125,9 @@
           </label>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">保留品質（未勾=不限）：
             ${sellNames.map((name,q) => `<label><input type="checkbox" data-keep-quality="${q}" ${(config.autoSellKeepQualities||[]).includes(q) ? 'checked' : ''}>${name}</label>`).join('')}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:7px 0">副本難度裝（勾選且符合保留品質才不賣）：
+            ${GEAR_DIFFICULTY_NAMES.slice(1).map((name,i) => `<label><input type="checkbox" data-keep-difficulty="${i+1}" ${(config.autoSellKeepDifficulties||[]).includes(i+1) ? 'checked' : ''}>${name}</label>`).join('')}
           </div>
           <div>先選職業，再選詞綴與裝備</div>
           <div>名稱數值 任一（可多選）：${['STR','AGI','VIT','INT','DEX','LUK'].map(st=>`<label><input type='checkbox' data-keep-name-stat='${st}' ${(config.autoSellKeepNameStats||[]).includes(st)?'checked':''}>${st}</label>`).join(' ')}</div>
