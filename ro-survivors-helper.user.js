@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.47
+// @version      2.0.24.48
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.47';
+  const SCRIPT_VERSION = '2.0.24.48';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4401,6 +4401,14 @@
   let sale = { phase: 'ready' };
   const merchantName = /^(裝備|礦石)商人$/;
   const saleElementVisible = el => Boolean(el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const shopWindowEl = () => document.getElementById('shop-close')?.closest('.shop-window');
+  const isShopWindowOpen = () => saleElementVisible(shopWindowEl());
+  // 賣完/略過後進入 closing：確認商店視窗真的消失才進 done，沒關就補點關閉。
+  function beginClosingShop(message) {
+    sale = { phase: 'closing', message, start: Date.now(), next: 0 };
+    showSaleStatus(message + '（關閉商店中…）');
+    return true;
+  }
 
   function showSaleStatus(message) {
     const output = document.querySelector('#ro-sale output');
@@ -4409,8 +4417,6 @@
 
   function skipMerchantSale(reason) {
     const { phase, shop } = sale;
-    sale = { phase: 'done' };
-    showSaleStatus('本次略過販賣：' + reason);
     if (phase === 'confirm') {
       const dialog = document.getElementById('npc-dialog');
       const cancel = [...(dialog?.querySelectorAll('#npc-options button') || [])]
@@ -4420,7 +4426,7 @@
           offer.includes('賣給我如何？') && saleElementVisible(cancel) && !cancel.disabled) cancel.click();
     }
     if (saleElementVisible(shop)) shop.querySelector('#shop-close')?.click();
-    return true;
+    return beginClosingShop('本次略過販賣：' + reason);
   }
 
   // 保留判斷：等階為「Tier 以上」；保留品質未勾=不限；兩者與詞綴/名稱條件須同時符合。
@@ -4724,14 +4730,28 @@
   }
 
   function merchantTick() {
-    if (sale.phase === 'done' || (!config.autoSellEnabled && sale.phase !== 'sent')) return false;
+    if (sale.phase === 'done' || (!config.autoSellEnabled && !['sent', 'closing'].includes(sale.phase))) return false;
     const allowed = [0, 1, 2, 3, 4]; // 品質已改為保留條件，販賣涵蓋全部品質
     const limit = 11; const keepTier = config.autoSellTier;
     const note = showSaleStatus;
     const stop = skipMerchantSale;
     const visible = saleElementVisible;
     const now = Date.now();
-    const shop = document.getElementById('shop-close')?.closest('.shop-window');
+    const shop = shopWindowEl();
+    if (sale.phase === 'closing') {
+      if (!visible(shop)) {
+        const message = sale.message;
+        sale = { phase: 'done' };
+        note(message);
+        return true;
+      }
+      if (now >= (sale.next || 0)) {
+        shop.querySelector('#shop-close')?.click();
+        sale.next = now + 800;
+      }
+      note(sale.message + '（等待商店關閉…）');
+      return true;
+    }
     if (sale.phase === 'ready') {
       if (visible(shop)) {
         note('等待目前的商店關閉後再自動販賣');
@@ -4779,10 +4799,8 @@
     const cells = () => [...shop.querySelectorAll('#shop-items > .shop-cell')];
     const picked = () => cells().filter(c => c.classList.contains('picked'));
     const finish = text => {
-      sale.phase = 'done';
-      note(text);
       get('#shop-close')?.click();
-      return true;
+      return beginClosingShop(text);
     };
     const sameSelection = (ids, total) => {
       const rows = picked().map(c => saleItem(c, allowed));
@@ -5574,6 +5592,7 @@
   function raidQuickJoinTick() {
     if (!config.enabled || !isRaidMode()) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
+    if (isShopWindowOpen()) { updateStatus('🏪 商店視窗開著，等待關閉後再配對副本…'); return true; }
     if (raidLifecycleBlocked()) return true;
     watchRaidIdle();
     const blockReason = raidBlockReason();
@@ -5666,6 +5685,7 @@
     if (config.partyEnabled && config.partyRole === 'member') return;
     // 嚴格限制：僅在遊戲大廳狀態執行出發邏輯，若尚未進入大廳（如標題/選角/連線中）絕對不干涉
     if (!document.body.classList.contains('in-lobby')) return;
+    if (isShopWindowOpen()) { updateStatus('🏪 商店視窗開著，等待關閉後再出發…'); return; }
     const state = detectGameState();
     // 伺服器適配：台版無獨立活動 NPC，洛陽為第 12 關常規遠征關卡；原版則透過活動 NPC 進入
     const isFestivalTarget = !IS_HANS_SERVER && (config.autoFestival || config.targetStage === 'louyang');
@@ -10059,7 +10079,7 @@
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
         if (IS_HANS_SERVER && (state === 'LOBBY' ||
-            (state === 'NPC_DIALOG' && ['confirm', 'sent'].includes(sale.phase)))) {
+            (state === 'NPC_DIALOG' && ['opening', 'scan', 'confirm', 'sent', 'closing'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
             if (sale.phase === 'done' && upgradeTick()) return;
