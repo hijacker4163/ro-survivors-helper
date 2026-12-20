@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.37
+// @version      2.0.24.42
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.37';
+  const SCRIPT_VERSION = '2.0.24.42';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2832,10 +2832,17 @@
   function isCaptainPrompt(text) {
     if (!text) return false;
     const t = text.toLowerCase();
+    // 「遠征副本管理員」也有「遠征」兩字：要去刷關時不可當成遠征隊長，否則會一直重開副本視窗
+    if (isRaidManagerText(t)) return isHeadingToRaid();
     // 關鍵修復：加入 '船長'，支援台版官方互動對話「和船長說話」
     const match = t.includes('隊長') || t.includes('船長') || t.includes('captain') || t.includes('capitán') || t.includes('capitan') || t.includes('capitão') || t.includes('capitao') || t.includes('遠征') || t.includes('出征') || t.includes('expedition');
     const exclude = t.includes('圖書館') || t.includes('書庫') || t.includes('bibliotec') || t.includes('librar') || t.includes('主持人') || t.includes('使者') || t.includes('燈籠') || t.includes('anfitriona') || t.includes('festival') || t.includes('造型') || t.includes('stylist') || t.includes('鐵匠') || t.includes('herrero') || t.includes('smith') || t.includes('郵') || t.includes('correo') || t.includes('postman') || t.includes('司儀') || t.includes('坐騎') || t.includes('卡普拉') || t.includes('拍賣') || t.includes('轉生') || t.includes('回收');
     return match && !exclude;
+  }
+
+  function isRaidManagerText(text) {
+    const t = text.toLowerCase();
+    return t.includes('副本管理') || t.includes('raid manager');
   }
 
   function isFestivalPrompt(text) {
@@ -4859,6 +4866,7 @@
   const RAID_DODGE_MARGIN = 35;
   const RAID_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   let raidTelegraphs = [];
+  let raidPassedArrow = null; // 已經走到、而且王也出來了的門口（記物件本身：下一場同一道門會是新物件）
   let raidLockedTargetId = null;
   let raidFloodBuffer = null;
   let raidProgress = null; // { game, kind, id, best, length, at, seen, tries, until, spot }：目前目標的趕路進度
@@ -4896,6 +4904,28 @@
       x: raidCellCenter(cx), y: raidCellCenter(cy), r: hold.r * RAID_CELL,
       done: (hold.each ? (hold.accs || [])[i] : hold.acc) >= hold.secs
     }));
+  }
+
+  // 門開之前遊戲不會給「下一區」位置；先用各副本地圖算好每一區門前的等待格
+  // 鍵＝地圖寬x高x傳送點數（八張都不同），值＝第 1、2…區的等待格
+  const RAID_DOOR_WAIT_CELLS = {
+    '300x360x6': [[234, 265], [119, 208], [101, 179]], // 獸人的記憶
+    '280x300x0': [[120, 114], [129, 160]], // 章魚洞穴
+    '260x260x8': [[119, 179], [179, 140], [164, 51]], // 恐怖玩具工廠
+    '400x400x2': [[292, 341], [241, 284], [200, 218]], // 尼德霍格之巢
+    '400x400x6': [[258, 228], [156, 262], [103, 161]], // 驚駭森靈之巢
+    '300x300x6': [[48, 115], [47, 131], [148, 163]], // 舊格拉斯特海姆
+    '400x300x0': [[242, 185], [171, 101], [228, 34]], // 死者之國
+    '300x240x0': [[215, 146], [190, 199], [88, 124], [154, 65]], // 封印神殿
+  };
+
+  // 這一區的門還沒開：回傳門前的等待位置；門已開、王房或不認得的地圖回傳 null
+  function raidClosedDoorSpot(raid, walk) {
+    const zone = raid.zone | 0;
+    if ((raid.zi && raid.zi.boss) || (raid.doors && raid.doors.has(zone))) return null;
+    const cells = RAID_DOOR_WAIT_CELLS[`${walk.w}x${walk.h}x${(walk.warpFrom || []).length}`];
+    const cell = cells && cells[zone];
+    return cell ? { x: raidCellCenter(cell[0]), y: raidCellCenter(cell[1]) } : null;
   }
 
   function raidSafeSpots(raid) {
@@ -4993,7 +5023,7 @@
     return -1;
   }
 
-  // 依序：致命機制的安全圈 → 下一區門口 → 王／精英／中王／物件 → 守點圈（門在王前面，每個門開之前先去門口等）
+  // 依序：致命機制的安全圈 → 下一區門口 → 王／精英／中王／物件 → 守點圈 → 還沒開的門口（門在王前面，每個門開之前先去門口等）
   function pickRaidGoal(raid, player, flood) {
     const reach = (kind, spot, extra) => {
       const cell = raidReachCell(flood, spot.x, spot.y);
@@ -5009,7 +5039,7 @@
       .map(t => reach('target', t.e, { id: t.info.id, boss: t.info.kind === 'boss', enemy: t.e, label: t.info.name || '目標' }))
       .filter(Boolean);
     const arrow = raid.arrow;
-    if (arrow) {
+    if (arrow && arrow !== raidPassedArrow) {
       // 王出沒出都先走去下一區門口等（門排在王／精英／物件之前）：真的走到位置（48px 內）才算抵達，
       // 抵達後站定等王／開門，不放掉目標被一般走位拉走；門未開走不到時，
       // 去離門最近、走得到的格子等，不要在 160px 外就當抵達停住。
@@ -5027,7 +5057,10 @@
           length: flood.cost[best], label: '下一區門口', r: RAID_ARROW_REACHED_PX * 2
         };
       }
-      if (goal) return goal;
+      // 章魚洞穴的王房就是中庭，遊戲不會清掉門口記號：到了門口而且王出來了，就改去打王
+      const hasArrived = goal && goal.length <= RAID_ARROW_REACHED_PX * 2;
+      if (hasArrived && targets.some(t => t.boss)) raidPassedArrow = arrow;
+      else if (goal) return goal;
     }
 
 
@@ -5038,7 +5071,12 @@
     raidLockedTargetId = target ? target.id : null;
     if (target) return target;
 
-    return nearest(raidHoldSpots(raid).filter(s => !s.done).map(s => reach('hold', s, { r: s.r, label: '守點圈' })));
+    const hold = nearest(raidHoldSpots(raid).filter(s => !s.done).map(s => reach('hold', s, { r: s.r, label: '守點圈' })));
+    if (hold) return hold;
+
+    // 只剩小怪要清（小怪會自己圍過來）：先到門口邊打邊等開門
+    const door = raidClosedDoorSpot(raid, raid.game.walk);
+    return door && reach('door', door, { label: '門口（等開門）', r: RAID_ARROW_REACHED_PX * 2 });
   }
 
   // 直線可走，且中途不會誤踩傳送點
@@ -5189,29 +5227,12 @@
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
   const RAID_MAX_DIFFICULTY = 5;
   const RAID_DIFFICULTY_NAMES = ['普通', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
-  const RAID_MAX_JOIN_TRIES = 4;            // 連按這麼多次都排不進去（戰力或點數不夠等）就先跳過
-  const RAID_FAIL_SKIP_MS = 30 * 60000;
-  const RAID_SLOW_MS = 10 * 60000;          // 同一個難度排這麼久沒人，就換還沒打完的難度排
-  const RAID_SLOW_SKIP_MS = 60 * 60000;     // 沒人排的難度隔這麼久再試，留時間給其他難度
-  const RAID_DEPART_GRACE_MS = 15000;
-  const raidSkips = new Map();              // 「副本:難度」→ { until, isSlow }
-  let raidJoinTries = { key: '', count: 0 }, raidCounting = null;
-
-  const raidSkipKey = (id, difficulty) => `${id}:${difficulty}`;
-  function skipRaid(id, difficulty, ms, isSlow) {
-    raidSkips.set(raidSkipKey(id, difficulty), { until: Date.now() + ms, isSlow });
-  }
-
   function raidChoicesAt(state, difficulty) {
     const all = Object.entries((state.info && state.info.raids) || {});
     const want = (config.autoRaidName || '').trim();
     const named = want ? all.filter(([id]) => (RAID_NAMES[id] || '').startsWith(want)) : [];
-    const isSkipped = id => {
-      const skip = raidSkips.get(raidSkipKey(id, difficulty));
-      return Boolean(skip && skip.until > Date.now());
-    };
-    const selectable = difficulty <= 0 || raidDifficultySelectable(difficulty);
-    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: selectable && canQuickJoinRaid(raid, difficulty) && !isSkipped(id) }));
+    // 難度選單只反映「目前選到的副本」，不能拿來判斷其他副本；選到後再由 prepareRaidChoice 核對
+    return (named.length ? named : all).map(([id, raid]) => ({ id, ok: canQuickJoinRaid(raid, difficulty) }));
   }
 
   // 這次要排的難度：由高到低第一個還有副本能打的
@@ -5222,60 +5243,10 @@
       for (let d = RAID_MAX_DIFFICULTY; d >= 0; d--) if (raidChoicesAt(state, d).some(c => c.ok)) return d;
       return -1;
     };
-    let difficulty = firstOpen();
-    if (difficulty < 0) {
-      // 全部輪過一遍都沒人：從頭再排，不要因此整個停掉
-      for (const [key, skip] of raidSkips) if (skip.isSlow) raidSkips.delete(key);
-      difficulty = firstOpen();
-    }
-    return Math.max(0, difficulty);
+    return Math.max(0, firstOpen());
   }
 
   const raidChoices = state => raidChoicesAt(state, raidDifficultyToPlay(state));
-
-  // 排太久沒人，而且還有別的沒打完：取消這次配對，換下一個難度
-  function rotateSlowRaidQueue() {
-    const state = raidUiState(), pool = state && state.pool;
-    if (!config.raidClimbDifficulty || !pool || state.g || !(state.info && state.info.qd)) return false;
-    if (!raidQueuedAt || Date.now() - raidQueuedAt < RAID_SLOW_MS) return false;
-    const queued = pool.diff | 0, isQueued = (id, d) => d === queued && pool.rids.includes(id);
-    let hasOther = false;
-    for (let d = 0; d <= RAID_MAX_DIFFICULTY && !hasOther; d++) {
-      hasOther = raidChoicesAt(state, d).some(c => c.ok && !isQueued(c.id, d));
-    }
-    const cancel = document.getElementById('rg-chip-x') || document.getElementById('rg-unq');
-    if (!hasOther || !cancel) return false;
-    pool.rids.forEach(id => skipRaid(id, queued, RAID_SLOW_SKIP_MS, true));
-    raidQueuedAt = 0;
-    raidAnyFilterDone = false;
-    cancel.click();
-    showToast(`⚔️ ${RAID_DIFFICULTY_NAMES[queued]}排了 10 分鐘沒人，換別的難度排`, 5000);
-    return true;
-  }
-
-  // 倒數結束卻沒進副本（例如入場費不夠被移出）：先跳過，免得一直進團又被移出
-  function trackRaidDeparture() {
-    if (!isRaidMode()) return;
-    const state = raidUiState(), group = state && state.g, now = Date.now();
-    if (isInRaid()) { raidCounting = null; return; }
-    if (group) {
-      raidCounting = group.state === 'count' ? { id: group.rid, difficulty: group.diff | 0, at: now } : null;
-      return;
-    }
-    if (!raidCounting || now - raidCounting.at < RAID_DEPART_GRACE_MS) return;
-    skipRaid(raidCounting.id, raidCounting.difficulty, RAID_FAIL_SKIP_MS, false);
-    raidCounting = null;
-    showToast('⚔️ 倒數後沒進到副本（可能是點數或戰力不夠），先跳過 30 分鐘', 6000);
-  }
-
-  // 記錄按了快速加入卻排不進去的次數，太多次就先跳過這個副本難度
-  function countRaidJoinTry(id, difficulty) {
-    const key = raidSkipKey(id, difficulty);
-    raidJoinTries = { key, count: raidJoinTries.key === key ? raidJoinTries.count + 1 : 1 };
-    if (raidJoinTries.count < RAID_MAX_JOIN_TRIES) return;
-    skipRaid(id, difficulty, RAID_FAIL_SKIP_MS, false);
-    raidJoinTries = { key: '', count: 0 };
-  }
 
   // 把遊戲的快速加入難度換成這次要排的（能打的最難）；有換回傳 true
   function setRaidDifficulty(state) {
@@ -5290,9 +5261,46 @@
     return true;
   }
 
+  // 配對前先選好「打得了最難難度的副本」和難度。
+  // 一定要在找「快速加入」按鈕之前做：目前難度今天打完時遊戲會把那顆按鈕鎖住，等按鈕亮才換就永遠換不了
+  function prepareRaidChoice(state, click) {
+    if (state.g || state.pool) return false;
+    if (config.raidClimbDifficulty && !state.info) {
+      updateStatus('副本團本：等待難度與剩餘次數資料...');
+      return true;
+    }
+    const difficulty = raidDifficultyToPlay(state), choices = raidChoicesAt(state, difficulty);
+    const isSelectedOk = choices.some(c => c.id === state.sel && c.ok);
+    const next = isSelectedOk ? null : choices.find(c => c.ok);
+    const card = next && document.querySelector(`#rs-list [data-rid="${next.id}"]`);
+    if (card) return click(card, `⚔️ 副本團本：改選能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本「${RAID_NAMES[next.id] || next.id}」...`);
+    if (setRaidDifficulty(state)) return true;
+    if (!isSelectedOk || !document.getElementById('rg-q-diff') || raidDifficultySelectable(difficulty)) return false;
+    // 選單暫時鎖住時保留最高難度，等待遊戲更新。
+    updateStatus(`⚔️ 副本團本：遊戲暫時不能排【${RAID_DIFFICULTY_NAMES[difficulty]}】，等待中...`);
+    return true;
+  }
+
+  // ---- 防呆：不管什麼原因，在大廳排不進副本太久就先去刷關，之後再回來試 ----
+  const RAID_IDLE_LIMIT_MS = 3 * 60000;
+  const RAID_IDLE_PAUSE_MS = 15 * 60000;
+  let raidIdleSince = 0, raidIdleSeenAt = 0, raidPauseUntil = 0;
+
+  function watchRaidIdle() {
+    const now = Date.now(), state = raidUiState();
+    const isProgressing = Boolean(state && (state.pool || state.g)) || isInRaid() || now < raidPauseUntil;
+    const isNewVisit = now - raidIdleSeenAt > 10000; // 剛打完別的回到大廳，重新計時
+    raidIdleSeenAt = now;
+    if (isProgressing || isNewVisit || !raidIdleSince) { raidIdleSince = now; return; }
+    if (now - raidIdleSince < RAID_IDLE_LIMIT_MS) return;
+    raidPauseUntil = now + RAID_IDLE_PAUSE_MS;
+    raidIdleSince = 0;
+  }
+
   // 回傳副本目前不能打的原因；空字串代表照常打副本（含資料還沒到齊的情況）
   function raidBlockReason() {
     if (config.raidFallbackChapter === RAID_FALLBACK_OFF) return '';
+    if (Date.now() < raidPauseUntil) return '副本排了 3 分鐘都排不進去，15 分鐘後再試';
     const ui = window.RO_RAIDUI;
     const state = ui && typeof ui.state === 'function' ? ui.state() : null;
     if (!state) return '';
@@ -5327,6 +5335,27 @@
     return ui && typeof ui.state === 'function' ? ui.state() : null;
   };
   const isInRaid = () => Boolean(window.RO_RAID && typeof window.RO_RAID.inRaid === 'function' && window.RO_RAID.inRaid());
+  // 死亡復活、選卡與換區時可能暫時讀不到副本狀態。只在穩定返回大廳後解鎖。
+  let raidRunActive = false, raidLobbySince = 0;
+  function raidLifecycleBlocked() {
+    if (isInRaid()) {
+      raidRunActive = true;
+      raidLobbySince = 0;
+      return true;
+    }
+    if (!raidRunActive) return false;
+    const over = document.getElementById('gameover');
+    if (detectGameState() !== 'LOBBY' || (over && !over.classList.contains('hidden'))) {
+      raidLobbySince = 0;
+      return true;
+    }
+    const now = Date.now();
+    if (!raidLobbySince) raidLobbySince = now;
+    if (now - raidLobbySince < 2500) return true;
+    raidRunActive = false;
+    raidLobbySince = 0;
+    return false;
+  }
 
   // 已經在排副本（配對中或在團裡等人）而且等了一陣子：可以先去刷關卡
   function canFarmWhileQueued() {
@@ -5345,6 +5374,7 @@
 
   // 進了團但還沒準備：按「準備好了」（團的視窗收起來時先打開）
   function raidReadyTick() {
+    if (raidLifecycleBlocked()) return false;
     const state = raidUiState(), group = state && state.g;
     if (!group || group.state === 'count' || group.leader === state.meAid) return false;
     const me = (group.members || []).find(m => m.aid === state.meAid);
@@ -5360,8 +5390,8 @@
 
   // 刷關卡途中：確認配對還在、配到團就按準備、收起擋畫面的團視窗
   function raidQueueInRunTick() {
+    if (raidLifecycleBlocked()) { raidFarmSince = 0; raidQueuedAt = 0; return; }
     if (!isRaidMode() || document.body.classList.contains('in-lobby')) return;
-    if (isInRaid()) { raidFarmSince = 0; raidQueuedAt = 0; return; }
     const ui = window.RO_RAIDUI, state = raidUiState(), now = Date.now();
     if (!state || !raidFarmSince) return;
     if (now - (state.infoAt || 0) > RAID_INFO_STALE_MS && now - raidAskedAt > RAID_ASK_GAP_MS && typeof ui.ask === 'function') {
@@ -5401,6 +5431,9 @@
     }
     return false;
   }
+
+  // 現在該去找副本（而不是一般關卡）
+  const isHeadingToRaid = () => isRaidMode() && !raidLifecycleBlocked() && !raidBlockReason() && !canFarmWhileQueued();
 
   // 收掉副本視窗與配對；畫面收乾淨後回傳 false，讓一般關卡流程接手
   function leaveRaidForStages(reason) {
@@ -5447,11 +5480,12 @@
   function raidQuickJoinTick() {
     if (!config.enabled || !isRaidMode()) return false;
     if (!document.body.classList.contains('in-lobby')) return false;
+    if (raidLifecycleBlocked()) return true;
+    watchRaidIdle();
     const blockReason = raidBlockReason();
     if (blockReason) return leaveRaidForStages(blockReason);
     raidBlockShown = '';
     if (raidReadyTick()) return true;
-    if (rotateSlowRaidQueue()) return true;
     if (canFarmWhileQueued()) return leaveLobbyWhileQueued();
     const visibleBtn = (pred) => [...document.querySelectorAll('button')].find(b => {
       if (b.closest('#ro-helper-panel') || b.disabled || b.classList.contains('hidden')) return false;
@@ -5473,30 +5507,20 @@
     const raidState = window.RO_RAIDUI && typeof window.RO_RAIDUI.state === 'function' ? window.RO_RAIDUI.state() : null;
     const isQueuedNow = Boolean(raidState && (raidState.pool || raidState.g));
     if (isQueuedNow) raidAnyFilterDone = false; // 這次配對結束後，下次重新確認
+    if (raidState && prepareRaidChoice(raidState, clickThrottled)) return true;
     const quickBtn = visibleBtn(t => t.includes('快速加入'));
     if (!quickBtn) raidAnyFilterDone = false;
     if (quickBtn && !isQueuedNow) {
       const want = (config.autoRaidName || '').trim();
-      // 每次配對前依序確認：1) 先調成能打的最難難度 2) 按「我能打的都可以」3) 快速加入
-      if (raidState && config.raidClimbDifficulty && raidState.info && raidState.info.qd) {
-        const targetDifficulty = raidDifficultyToPlay(raidState);
-        if ((raidState.qdiff | 0) !== targetDifficulty) {
-          if (!document.getElementById('rg-q-diff')) {
-            updateStatus(`⚔️ 副本團本：等待難度選單，先調成【${RAID_DIFFICULTY_NAMES[targetDifficulty]}】...`);
-            return true;
-          }
-          setRaidDifficulty(raidState);
-          return true; // 下一輪確認 qdiff 已切過去才繼續
-        }
-      }
-      if (want) {
+      // 副本和難度已由 prepareRaidChoice 選好；接著按「我能打的都可以」，沒排進去再按快速加入
+      if (want && !raidState) {
         const item = [...document.querySelectorAll('button, [class*=card], [class*=item], li')].find(el => {
           if (el.closest('#ro-helper-panel')) return false;
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && (el.textContent || '').trim().startsWith(want) && !el.classList.contains('sel') && !el.classList.contains('active');
         });
         if (item) return clickThrottled(item, `⚔️ 副本團本：選取副本「${want}」...`);
-      } else if (!raidAnyFilterDone) {
+      } else if (!want && !raidAnyFilterDone) {
         const anyBtn = visibleBtn(t => t.includes('我能打的都可以'));
         if (!anyBtn) {
           updateStatus('⚔️ 副本團本：等待「我能打的都可以」按鈕，先不快速加入...');
@@ -5510,7 +5534,6 @@
         }
         raidAnyFilterDone = true;
       }
-      if (raidState && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidState.sel, raidDifficultyToPlay(raidState));
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
     }
     const managerBtn = visibleBtn(t => t.includes('前往遠征副本管理員'));
@@ -5639,7 +5662,7 @@
     // 2. 關卡清單視窗 (Stages Window)
     if (state === 'STAGES_WINDOW') {
       // 副本模式：遠征視窗由副本配對流程接管；只有副本不能打、或排隊中先刷關卡時才走一般關卡
-      if (isRaidMode() && !raidBlockReason() && !canFarmWhileQueued()) return;
+      if (isHeadingToRaid()) return;
       if (config.partyEnabled || config.autoReParty) {
         const partyStatus = checkPartyReadiness();
         if (partyStatus.inParty && partyStatus.isLeader && !partyStatus.ready) {
