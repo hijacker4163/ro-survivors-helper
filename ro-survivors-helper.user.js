@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.64
+// @version      2.0.24.65
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.64';
+  const SCRIPT_VERSION = '2.0.24.65';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -5493,41 +5493,96 @@
     return penalty;
   }
 
+  // 貼牆格加價：路線自動走路中央，不沿牆邊格子中心蹭（窄道卡點主因）。
+  // 懲罰表依地圖 mask 快取，只算一次，不在每拍尋路重算
+  let raidWallPenaltyCache = null;
+  function raidWallPenalties(mask, w, h) {
+    if (raidWallPenaltyCache && raidWallPenaltyCache.mask === mask) return raidWallPenaltyCache.penalty;
+    const penalty = new Uint8Array(w * h);
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      if (!mask[cy * w + cx]) continue;
+      let sum = 0;
+      for (const [dx, dy] of RAID_DIRS) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || !mask[ny * w + nx]) sum += (dx && dy) ? 5 : 12;
+      }
+      penalty[cy * w + cx] = sum;
+    }
+    raidWallPenaltyCache = { mask, penalty };
+    return penalty;
+  }
+
+  // Dijkstra 成本放鬆（原 BFS 步數最少、路線階梯狀貼牆）：距離最短＋離牆懲罰
   function raidFlood(walk, x, y) {
     const { w, h, mask } = walk;
     const [sx, sy] = walk.nearestWalkable(x, y);
     const start = Math.floor(sy / RAID_CELL) * w + Math.floor(sx / RAID_CELL);
     if (!raidFloodBuffer || raidFloodBuffer.prev.length !== w * h) {
-      raidFloodBuffer = { prev: new Int32Array(w * h), cost: new Float32Array(w * h), queue: new Int32Array(w * h) };
+      raidFloodBuffer = { prev: new Int32Array(w * h), cost: new Float32Array(w * h),
+        heap: new Int32Array(w * h * 2), heapCost: new Float32Array(w * h * 2), settled: new Uint8Array(w * h) };
     }
-    const { prev, cost, queue } = raidFloodBuffer;
-    prev.fill(-1);
-    prev[start] = start;
-    cost[start] = 0;
-    queue[0] = start;
-    let head = 0, tail = 1;
+    const { prev, cost, heap, heapCost, settled } = raidFloodBuffer;
+    const wallPenalty = raidWallPenalties(mask, w, h);
+    prev.fill(-1); cost.fill(Infinity); settled.fill(0);
+    prev[start] = start; cost[start] = 0;
+    let heapSize = 0;
+    heap[0] = start; heapCost[0] = 0; heapSize = 1;
     const avoid = performance.now() < raidAvoidUntil ? raidAvoidCells : null;
-    const visit = (cell, from, step) => {
-      if (prev[cell] >= 0 || !mask[cell]) return;
-      if (avoid && cell !== start && avoid.has(cell)) return;
-      prev[cell] = from;
-      cost[cell] = cost[from] + step;
-      queue[tail++] = cell;
-    };
-    while (head < tail) {
-      const cell = queue[head++];
+    const diag = RAID_CELL * Math.SQRT2;
+    while (heapSize > 0) {
+      // pop min
+      const cell = heap[0], cellCost = heapCost[0];
+      heapSize--;
+      if (heapSize > 0) {
+        heap[0] = heap[heapSize]; heapCost[0] = heapCost[heapSize];
+        let i = 0;
+        for (;;) {
+          const l = i * 2 + 1, r = l + 1;
+          let smallest = i;
+          if (l < heapSize && heapCost[l] < heapCost[smallest]) smallest = l;
+          if (r < heapSize && heapCost[r] < heapCost[smallest]) smallest = r;
+          if (smallest === i) break;
+          const tc = heap[smallest]; heap[smallest] = heap[i]; heap[i] = tc;
+          const tv = heapCost[smallest]; heapCost[smallest] = heapCost[i]; heapCost[i] = tv;
+          i = smallest;
+        }
+      }
+      if (settled[cell] || cellCost > cost[cell] + 0.001) continue;
+      settled[cell] = 1;
       const warp = cell !== start && walk.warpCells ? walk.warpCells[cell] : 0;
       if (warp) { // 踏進傳送點就會被送走，只能從出口繼續
         const [tx, ty] = walk.warpTo[warp - 1];
-        visit(ty * w + tx, cell, RAID_CELL);
+        const exit = ty * w + tx;
+        if (mask[exit] && !settled[exit] && !(avoid && avoid.has(exit))) {
+          const next = cellCost + RAID_CELL + wallPenalty[exit];
+          if (next < cost[exit] - 0.001) {
+            prev[exit] = cell; cost[exit] = next;
+            if (heapSize >= heap.length) { const nh=new Int32Array(heap.length*2), nc=new Float32Array(heap.length*2); nh.set(heap); nc.set(heapCost); raidFloodBuffer.heap=nh; raidFloodBuffer.heapCost=nc; return raidFlood(walk,x,y); }
+            let i = heapSize++; heap[i] = exit; heapCost[i] = next;
+            while (i > 0) { const par = (i - 1) >> 1; if (heapCost[par] <= heapCost[i]) break;
+              const tc = heap[par]; heap[par] = heap[i]; heap[i] = tc;
+              const tv = heapCost[par]; heapCost[par] = heapCost[i]; heapCost[i] = tv; i = par; }
+          }
+        }
         continue;
       }
       const cx = cell % w, cy = (cell - cx) / w;
-      for (const [dx, dy] of RAID_DIRS) {
+      for (let d = 0; d < 8; d++) {
+        const dx = RAID_DIRS[d][0], dy = RAID_DIRS[d][1];
         const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const ncell = ny * w + nx;
+        if (!mask[ncell] || settled[ncell]) continue;
+        if (avoid && ncell !== start && avoid.has(ncell)) continue;
         if (dx && dy && (!mask[cy * w + nx] || !mask[ny * w + cx])) continue;
-        visit(ny * w + nx, cell, dx && dy ? RAID_CELL * Math.SQRT2 : RAID_CELL);
+        const next = cellCost + (dx && dy ? diag : RAID_CELL) + wallPenalty[ncell];
+        if (next >= cost[ncell] - 0.001) continue;
+        prev[ncell] = cell; cost[ncell] = next;
+        if (heapSize >= heap.length) { const nh=new Int32Array(heap.length*2), nc=new Float32Array(heap.length*2); nh.set(heap); nc.set(heapCost); raidFloodBuffer.heap=nh; raidFloodBuffer.heapCost=nc; return raidFlood(walk,x,y); }
+        let i = heapSize++; heap[i] = ncell; heapCost[i] = next;
+        while (i > 0) { const par = (i - 1) >> 1; if (heapCost[par] <= heapCost[i]) break;
+          const tc = heap[par]; heap[par] = heap[i]; heap[i] = tc;
+          const tv = heapCost[par]; heapCost[par] = heapCost[i]; heapCost[i] = tv; i = par; }
       }
     }
     return { w, h, mask, prev, cost, start };
@@ -5566,6 +5621,14 @@
       .filter(t => t.alive && t.e && !t.e.dead)
       .map(t => reach('target', t.e, { id: t.info.id, boss: t.info.kind === 'boss', enemy: t.e, label: t.info.name || '目標' }))
       .filter(Boolean);
+    // 尼德霍格之巢（400x400、2 傳送點）：一開始就往王的方向走，
+    // 不要先去門口窄道卡住；王／目標走得到就先打，沒目標才去門口等
+    const walk = raid.game.walk;
+    if (walk.w === 400 && walk.h === 400 && (walk.warpFrom || []).length === 2 && targets.length) {
+      const bossFirst = targets.find(t => t.boss) || targets.find(t => t.id === raidLockedTargetId) || nearest(targets);
+      raidLockedTargetId = bossFirst.id;
+      return bossFirst;
+    }
     const arrow = raid.arrow;
     if (arrow && arrow !== raidPassedArrow) {
       // 王出沒出都先走去下一區門口等（門排在王／精英／物件之前）：真的走到位置（48px 內）才算抵達，
@@ -5660,10 +5723,12 @@
     if (now >= raidProgress.until) {
       const noProgress = now - raidProgress.at >= RAID_STUCK_MS;
       const noMove = now - anchor.anchorAt >= 3000 && moved < 20;
-      if (!noProgress && !noMove) return null;
+      // 慢速貼牆滑動：2.5 秒移動不到一格（32px）也算卡住，不等完全停住
+      const slowSlide = now - anchor.anchorAt >= 2500 && goal.length > RAID_CELL * 3;
+      if (!noProgress && !noMove && !slowSlide) return null;
       const tries = raidProgress.tries + 1;
       // 把前方撞住的格子封起來，下一拍 flood 重規劃繞開（mask 說可走但實際過不去的樹根/牆角）
-      const ahead = cells.find(c => Math.hypot(c.x - player.x, c.y - player.y) > 24);
+      const ahead = slowSlide ? null : cells.find(c => Math.hypot(c.x - player.x, c.y - player.y) > 24);
       if (ahead) {
         const ax = Math.floor((player.x + ahead.x) / 2 / RAID_CELL), ay = Math.floor((player.y + ahead.y) / 2 / RAID_CELL);
         const gx = Math.floor(ahead.x / RAID_CELL), gy = Math.floor(ahead.y / RAID_CELL);
@@ -5673,7 +5738,7 @@
       }
       raidProgress = { ...raidProgress, tries, best: goal.length, at: now + RAID_UNSTUCK_MS, until: now + RAID_UNSTUCK_MS,
         anchorX: player.x, anchorY: player.y, anchorAt: now,
-        spot: tries % 2 ? null : raidDetourSpot(game.walk, flood, player, tries) };
+        spot: slowSlide || tries % 2 === 0 ? raidDetourSpot(game.walk, flood, player, tries) : null };
       if (game.keys && typeof game.keys.clear === 'function') game.keys.clear();
       console.warn(`[RO Controller] 副本卡住第 ${tries} 次，位置 (${Math.floor(player.x / RAID_CELL)}, ${Math.floor(player.y / RAID_CELL)})，目標 ${goal.label}，路程 ${Math.round(goal.length)}px，封鎖格 ${raidAvoidCells.size}`);
     }
@@ -5702,7 +5767,7 @@
   }
 
   // 拉直路線時要求兩側淨空：只擦過牆角的直線角色身體過不去，會卡在樹根/牆角原地撞
-  function raidLineClearMargin(walk, a, b, margin = 20) {
+  function raidLineClearMargin(walk, a, b, margin = 12) {
     if (!raidLineClear(walk, a, b)) return false;
     if (!walk.mask || !walk.w) return true;
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
@@ -5723,7 +5788,11 @@
     const points = [];
     let from = { x: player.x, y: player.y };
     for (let i = 0; i < leg.length; i++) {
-      if (i + 1 < leg.length && raidLineClearMargin(walk, from, leg[i + 1])) continue;
+      if (i + 1 < leg.length) {
+        // 一般淨空 12px；窄道短段降到 8px 才拉得直，不逐格蹭（長段仍要 12px 防擦牆角）
+        const seg = Math.hypot(leg[i + 1].x - from.x, leg[i + 1].y - from.y);
+        if (raidLineClearMargin(walk, from, leg[i + 1], seg < 96 ? 8 : 12)) continue;
+      }
       points.push(leg[i]);
       from = leg[i];
     }
@@ -10227,6 +10296,15 @@
     };
   }
 
+  // 路線沒變就不重寫 movePath，避免每拍重置遊戲移動、走走停停
+  function setRaidMovePath(game, step) {
+    const cur = game.movePath;
+    if (!step.length) { if (cur) game.movePath = null; return; }
+    if (Array.isArray(cur) && cur.length === step.length &&
+        cur.every((p, i) => Math.abs(p.x - step[i].x) <= 2 && Math.abs(p.y - step[i].y) <= 2)) return;
+    game.movePath = step.slice();
+  }
+
   // 副本趕路：回傳 true 代表這一拍已接管移動
   function travelInRaid(game, goal, flood, shapes, enemies, mapLabel) {
     const player = game.player;
@@ -10239,7 +10317,7 @@
     const unstuck = standing ? null : raidUnstuckPath(game, goal, flood, cells);
     if (unstuck && !inDanger) {
       if (game.touchMove) game.touchMove = { x: 0, y: 0 };
-      game.movePath = unstuck.length ? unstuck.slice() : null;
+      setRaidMovePath(game, unstuck);
       updateStatus(`${mapLabel} 🔧 卡住了，脫困中，續往 [${goal.label}] (路程 ${Math.round(goal.length)}px)`);
       return true;
     }
@@ -10250,7 +10328,7 @@
       : (standing && !inDanger ? [] : chooseRaidStep(game.walk, player, points, shapes,
         (x, y) => evaluateDangerPenalty(x, y, [], enemies)));
     if (game.touchMove) game.touchMove = { x: 0, y: 0 };
-    game.movePath = step.length ? step : null;
+    setRaidMovePath(game, step);
 
     const dodging = step.length > 0 && step !== points;
     const action = dodging ? '⚠️ 閃避預警，續往' : standing ? '🛡️ 已站進' : step.length ? '🧭 前往' : '⏳ 等預警結束，再往';
