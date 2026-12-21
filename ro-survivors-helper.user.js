@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.59
+// @version      2.0.24.61
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.59';
+  const SCRIPT_VERSION = '2.0.24.61';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4676,6 +4676,35 @@
     return candidates.find(b => /裝備會消失|淬鍊進.*圖鑑|登錄/.test(ancestorText(b, 6))) ||
       candidates.find(b => ancestorText(b, 6)) || null;
   }
+  // 淬鍊成功後還會跳完成彈窗「…已登錄（2/3）」＋取消/知道了（2026-12-21 截圖）。
+  // 只認淬鍊＋已登錄視窗內的「知道了」，不誤點其他彈窗；沒點掉會擋住後續流程卡住。
+  function findQuenchDoneButton() {
+    if (!config.autoQuenchEnabled) return null;
+    return [...document.querySelectorAll('button')].find(b => {
+      if (!saleElementVisible(b) || b.disabled || (b.innerText || '').trim() !== '知道了') return false;
+      let node = b.parentElement;
+      for (let i = 0; node && i < 6; i++, node = node.parentElement) {
+        const text = node.innerText || '';
+        if (/淬鍊/.test(text) && /已登錄/.test(text)) return true;
+      }
+      return false;
+    }) || null;
+  }
+  let quenchDoneNext = 0;
+  let quenchDoneClicks = 0;
+  // 等完成彈窗出現並點「知道了」、等它消失；沒跳彈窗就逾時回 false，不擋流程。
+  async function dismissQuenchDone(timeoutMs = 2500) {
+    const btn = await roWaitFor(() => !config.enabled ? 'stopped' : findQuenchDoneButton(), timeoutMs);
+    if (!btn || btn === 'stopped') return false;
+    for (let tries = 0; tries < 3; tries++) {
+      const again = findQuenchDoneButton();
+      if (!again) return true;
+      showSaleStatus('自動淬鍊完成，關閉已登錄彈窗…');
+      again.click();
+      if (await roWaitFor(() => !findQuenchDoneButton(), 2000)) return true;
+    }
+    return !findQuenchDoneButton();
+  }
 
   // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~5 地獄Ⅰ~Ⅳ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
   const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
@@ -4944,7 +4973,8 @@
                     quenched = Boolean(await roWaitFor(() => !inventoryRow(uid), 3000));
                   }
                 }
-                if (!findQuenchConfirmButton(quenchBtn)) quenchWatch = null;
+                if (quenched) await dismissQuenchDone();
+                if (!findQuenchConfirmButton(quenchBtn) && !findQuenchDoneButton()) quenchWatch = null;
                 if (quenched) {
                   lastQuenchCount++;
                   if (setKey) quenchedSetKeys.add(setKey);
@@ -5017,9 +5047,9 @@
   function finishSaleScan(tierIds) {
     const note = showSaleStatus;
     if (!config.enabled) { quenchWatch = null; sale = { phase: 'ready' }; return; }
-    if (quenchWatch && findQuenchConfirmButton(null)) {
+    if (quenchWatch && (findQuenchConfirmButton(null) || findQuenchDoneButton())) {
       sale = { phase: 'quenching', scanDone: true, start: Date.now(), next: 0 };
-      note('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
+      note('自動淬鍊視窗開著，暫停賣裝/配對，處理中…');
       return;
     }
     quenchWatch = null;
@@ -5042,6 +5072,19 @@
 
   function merchantTick() {
     const now0 = Date.now();
+    // 淬鍊完成彈窗殘留看門狗：不管目前 phase，彈窗開著就先點「知道了」並暫停其他流程，
+    // 不要讓它擋住大廳流程走到結算重開自救。
+    const doneBtn = findQuenchDoneButton();
+    if (doneBtn) {
+      if (quenchDoneClicks >= 10) {
+        showSaleStatus('自動淬鍊已登錄彈窗仍開著，已暫停賣裝/配對，請手動點知道了');
+        return true;
+      }
+      if (now0 >= quenchDoneNext) { doneBtn.click(); quenchDoneClicks++; quenchDoneNext = now0 + 1000; }
+      showSaleStatus('自動淬鍊完成，關閉已登錄彈窗…');
+      return true;
+    }
+    quenchDoneClicks = 0;
     if (saleScanRunning && sale.phase !== 'quenching') sale = { phase: 'quenching', start: now0, next: 0 };
     // 淬鍊確認視窗看門狗：我們開啟的視窗還開著時，暫停掃描/賣裝/配對並補點「淬鍊」，
     // 不會像 .58 一樣視窗還開著就關背包走去賣裝/配對。
@@ -5056,7 +5099,7 @@
         showSaleStatus('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
         return true;
       }
-      if (sale.scanDone && !confirmBtn) {
+      if (sale.scanDone && !confirmBtn && !findQuenchDoneButton()) {
         quenchWatch = null;
         const panel = document.getElementById('charpanel');
         if (saleElementVisible(panel)) panel.querySelector('#cp-back')?.click();
@@ -5287,6 +5330,8 @@
   const RAID_NEW_TRIP_PX = 640;       // 路程突然變這麼多＝目標換了或被傳送，重新計算進度
   const RAID_SNAP_CELLS = 8;
   const RAID_DODGE_MARGIN = 35;
+  const RAID_BOSS_NEAR_PX = 300;      // 王要走到這麼近才交給繞王走位；太早交出去會邊繞邊慢慢靠近
+  const RAID_DOOR_HUNT_MS = 40000;    // 組隊時先去門口等；站在門口這麼久門還沒開，才回頭去清目標
   const RAID_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   let raidTelegraphs = [];
   let raidPassedArrow = null; // 已經走到、而且王也出來了的門口（記物件本身：下一場同一道門會是新物件）
@@ -5295,6 +5340,7 @@
   let raidProgress = null; // { game, kind, id, best, length, at, seen, tries, until, spot, anchorX, anchorY, anchorAt }：目前目標的趕路進度
   let raidAvoidCells = new Set(); // 實際撞牆卡住的格子：地圖 mask 說可走但角色過不去（樹根等），重規劃時繞開
   let raidAvoidUntil = 0;
+  let raidDoorWait = null; // { game, zone, since }：組隊時站在還沒開的門口等了多久
 
   // 只有副本進行中才回傳資料；一般關卡與世界王一律為 null
   function getRaidContext(game) {
@@ -5494,6 +5540,11 @@
     const boss = targets.find(t => t.boss);
     if (boss) return boss; // 沒有下一區門口時才先打王
 
+    // 組隊時隊友會清目標：先走到這一區的門口，門一開就第一個過去；等太久門還沒開才回頭幫忙清
+    const door = raidClosedDoorSpot(raid, raid.game.walk);
+    const doorGoal = door && reach('door', door, { label: '門口（等開門）', r: RAID_ARROW_REACHED_PX * 2 });
+    if (doorGoal && raidHasParty(raid) && !raidDoorWaitedTooLong(raid, doorGoal)) return doorGoal;
+
     const target = targets.find(t => t.id === raidLockedTargetId) || nearest(targets);
     raidLockedTargetId = target ? target.id : null;
     if (target) return target;
@@ -5502,8 +5553,21 @@
     if (hold) return hold;
 
     // 只剩小怪要清（小怪會自己圍過來）：先到門口邊打邊等開門
-    const door = raidClosedDoorSpot(raid, raid.game.walk);
-    return door && reach('door', door, { label: '門口（等開門）', r: RAID_ARROW_REACHED_PX * 2 });
+    return doorGoal;
+  }
+
+  const raidHasParty = raid => (raid.n | 0) > 1 || (raid.others instanceof Map && raid.others.size > 0);
+
+  // 已經站在門口等了 RAID_DOOR_HUNT_MS，門還沒開：隊友可能清不完，改去清目標
+  function raidDoorWaitedTooLong(raid, doorGoal) {
+    const zone = raid.zone | 0, now = performance.now();
+    const isSameDoor = raidDoorWait && raidDoorWait.game === raid.game && raidDoorWait.zone === zone;
+    if (doorGoal.length > RAID_ARROW_REACHED_PX * 2) {
+      if (!isSameDoor) raidDoorWait = { game: raid.game, zone, since: 0 };
+      return isSameDoor && raidDoorWait.since > 0 && now - raidDoorWait.since >= RAID_DOOR_HUNT_MS;
+    }
+    if (!isSameDoor || !raidDoorWait.since) raidDoorWait = { game: raid.game, zone, since: now };
+    return now - raidDoorWait.since >= RAID_DOOR_HUNT_MS;
   }
 
   // 直線可走，且中途不會誤踩傳送點
@@ -10061,7 +10125,8 @@
   function travelInRaid(game, goal, flood, shapes, enemies, mapLabel) {
     const player = game.player;
     const standing = goal.r && Math.hypot(goal.x - player.x, goal.y - player.y) < goal.r * 0.5;
-    if (goal.kind === 'target' && goal.length <= RAID_FAR_PX && raidLineClear(game.walk, player, goal)) return false;
+    const handOffPx = goal.boss ? RAID_BOSS_NEAR_PX : RAID_FAR_PX;
+    if (goal.kind === 'target' && goal.length <= handOffPx && raidLineClear(game.walk, player, goal)) return false;
 
     const cells = raidPathCells(game.walk, flood, goal.cell);
     const inDanger = raidTelegraphPenalty(shapes, player.x, player.y) > 0;
@@ -10701,7 +10766,7 @@
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
         if (IS_HANS_SERVER && (state === 'LOBBY' || isShopWindowOpen() || sale.phase === 'closing' ||
-            sale.phase === 'quenching' || quenchWatch ||
+            sale.phase === 'quenching' || quenchWatch || findQuenchDoneButton() ||
             (state === 'NPC_DIALOG' && ['opening', 'scan', 'confirm', 'sent', 'closing', 'quenching'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
