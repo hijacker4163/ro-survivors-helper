@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.50
+// @version      2.0.24.51
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.50';
+  const SCRIPT_VERSION = '2.0.24.51';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -5345,19 +5345,11 @@
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
   const RAID_MAX_DIFFICULTY = 5;
   const RAID_DIFFICULTY_NAMES = ['普通', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
-  const RAID_SWEEP_MS = 20000;            // 先快速掃一輪：每個難度只排這麼久，有現成的團就直接進
-  const RAID_TRY_MS = 2 * 60000;          // 掃完都沒團，再從最難的開始每個難度排這麼久
-  const RAID_TRIED_MS = 30 * 60000;       // 每個難度都排過一輪後，隔這麼久才重新整輪排
   const RAID_MAX_JOIN_TRIES = 3;          // 連按這麼多次都排不進去（戰力或點數不夠等）就先換難度
   const RAID_JOIN_FAIL_MS = 10 * 60000;
-  const raidSweptAt = new Map();          // 難度 → 上次掃過的時間
-  const raidTriedAt = new Map();          // 難度 → 上次排到沒人的時間
   const raidFailedUntil = new Map();      // 難度 → 排不進去，這個時間前先跳過
   let raidJoinTries = { difficulty: -1, count: 0 };
 
-  const isRecentRaidMark = (marks, d) => marks.has(d) && Date.now() - marks.get(d) < RAID_TRIED_MS;
-  const isRaidDifficultyTried = d => isRecentRaidMark(raidTriedAt, d);
-  const isRaidDifficultyUnswept = d => !isRaidDifficultyTried(d) && !isRecentRaidMark(raidSweptAt, d);
   const isRaidDifficultyFailed = d => (raidFailedUntil.get(d) || 0) > Date.now();
 
   // 記錄按了卻排不進去的次數，太多次就先跳過這個難度，去排下一個
@@ -5385,40 +5377,12 @@
     return all.filter(d => raidChoicesAt(state, d).some(c => c.ok));
   }
 
-  // 這次要排的難度：先掃還沒掃過的最高難度，再慢慢排還沒排過的最高難度；全部排過就挑最久沒排的
+  // 這次要排的難度：能打的最難一個就好。「我能打的都可以」會一次涵蓋，不逐難度輪排
   function raidDifficultyToPlay(state) {
     if (!(state.info && state.info.qd)) return 0;
     if (!config.raidClimbDifficulty) return state.qdiff | 0;
     const open = openRaidDifficulties(state);
-    if (!open.length) return 0;
-    const next = open.find(isRaidDifficultyUnswept) ?? open.find(d => !isRaidDifficultyTried(d));
-    if (next !== undefined) return next;
-    return open.reduce((a, b) => (raidTriedAt.get(b) < raidTriedAt.get(a) ? b : a));
-  }
-
-  // 除了正在排的，還有哪些難度能排
-  function otherRaidDifficulties(state) {
-    if (!config.raidClimbDifficulty || !state.pool || !(state.info && state.info.qd)) return [];
-    return openRaidDifficulties(state).filter(d => d !== (state.pool.diff | 0));
-  }
-
-  // 掃 20 秒或排 2 分鐘沒人：還有沒排過的難度就換過去；已經去刷過一場關卡回來，也換一個難度排
-  function rotateSlowRaidQueue() {
-    const state = raidUiState();
-    if (!state || state.g || !state.pool || !raidQueuedAt) return false;
-    const queued = state.pool.diff | 0, isSweeping = isRaidDifficultyUnswept(queued);
-    if (Date.now() - raidQueuedAt < (isSweeping ? RAID_SWEEP_MS : RAID_TRY_MS)) return false;
-    const others = otherRaidDifficulties(state);
-    if (!others.length || !(hasFarmedInQueue || others.some(d => !isRaidDifficultyTried(d)))) return false;
-    const cancel = document.getElementById('rg-chip-x') || document.getElementById('rg-unq');
-    if (!cancel) return false;
-    (isSweeping ? raidSweptAt : raidTriedAt).set(queued, Date.now());
-    raidQueuedAt = 0;
-    hasFarmedInQueue = false;
-    raidAnyFilterDone = false;
-    cancel.click();
-    updateStatus(`⚔️ 副本團本：【${RAID_DIFFICULTY_NAMES[queued]}】暫時沒人，換【${RAID_DIFFICULTY_NAMES[raidDifficultyToPlay(state)]}】排...`);
-    return true;
+    return open.length ? open[0] : 0;
   }
 
   const raidChoices = state => raidChoicesAt(state, raidDifficultyToPlay(state));
@@ -5429,6 +5393,10 @@
     if (!config.raidClimbDifficulty || !(state.info && state.info.qd) || (state.qdiff | 0) === difficulty) return false;
     const select = document.getElementById('rg-q-diff');
     if (!select) return false;
+    if (select.value === String(difficulty)) {
+      updateStatus(`⚔️ 副本團本：等待難度切到【${RAID_DIFFICULTY_NAMES[difficulty]}】確認...`);
+      return true;
+    }
     select.value = String(difficulty);
     select.dispatchEvent(new window.Event('change', { bubbles: true }));
     raidAnyFilterDone = false;
@@ -5511,10 +5479,8 @@
 
   // ---- 排副本時先刷一般關卡 ----
   // 遊戲允許邊配對邊打關卡：副本開始時會自己存好關卡、拉人進副本，打完再接回原本那場
-  const RAID_QUEUE_WAIT_MS = 20000;         // 每個難度都排過一輪後，換難度時只在大廳等這麼久
-  const RAID_QUEUE_LOST_WAIT_MS = 180000;   // 伺服器若在進關卡後取消配對，改成每次先等這麼久
   const RAID_READY_GAP_MS = 5000;
-  let raidQueuedAt = 0, raidFarmSince = 0, isRaidQueueLost = false, hasFarmedInQueue = false, raidReadyAt = 0, raidLeaderShown = null;
+  let raidQueuedAt = 0, raidFarmSince = 0, raidReadyAt = 0, raidLeaderShown = null;
 
   const raidUiState = () => {
     const ui = window.RO_RAIDUI;
@@ -5525,7 +5491,7 @@
   let raidRunActive = false, raidLobbySince = 0;
   function raidLifecycleBlocked() {
     if (isInRaid()) {
-      if (!raidRunActive) { raidSweptAt.clear(); raidTriedAt.clear(); raidFailedUntil.clear(); } // 打完可能解鎖新難度，從最難的重新排
+      if (!raidRunActive) { raidFailedUntil.clear(); } // 打完可能解鎖新難度，從最難的重新排
       raidRunActive = true;
       raidLobbySince = 0;
       return true;
@@ -5544,27 +5510,18 @@
     return false;
   }
 
-  // 排隊時要先在大廳等多久才去刷關：還有沒排過的難度就留下來排，全部排過沒人才去
-  function raidQueueWaitMs(state) {
-    const isRoundLeft = !state.g && otherRaidDifficulties(state).some(d => !isRaidDifficultyTried(d));
-    if (isRoundLeft) return RAID_TRY_MS * 3; // 平常 2 分鐘就會換難度；換不了時的保險
-    const wait = state.pool && isRaidDifficultyTried(state.pool.diff | 0) ? RAID_QUEUE_WAIT_MS : RAID_TRY_MS;
-    return isRaidQueueLost ? Math.max(wait, RAID_QUEUE_LOST_WAIT_MS) : wait;
-  }
-
-  // 已經在排副本（配對中或在團裡等人）而且等了一陣子：可以先去刷關卡
+  // 一開始配對（配對中或在團裡等人）就先去刷設定關卡，不用等時間；配到團由 raidQueueInRunTick 按準備
   function canFarmWhileQueued() {
     if (!isRaidMode() || config.raidFallbackChapter === RAID_FALLBACK_OFF) return false;
     const state = raidUiState(), group = state && state.g;
-    if (!state || !(state.pool || group)) { raidQueuedAt = 0; hasFarmedInQueue = false; return false; }
-    const now = Date.now();
-    if (!raidQueuedAt) raidQueuedAt = now;
+    if (!state || !(state.pool || group)) { raidQueuedAt = 0; return false; }
+    if (!raidQueuedAt) raidQueuedAt = Date.now();
     if (group) {
       const me = (group.members || []).find(m => m.aid === state.meAid);
-      // 倒數中就留著等出發；團長要自己按出發，不離開大廳
-      if (group.state === 'count' || group.leader === state.meAid || !me || !me.ready) return false;
+      // 倒數中就留著等出發；團長要自己按出發，不離開大廳；找不到自己先不走
+      if (group.state === 'count' || group.leader === state.meAid || !me) return false;
     }
-    return now - raidQueuedAt >= raidQueueWaitMs(state);
+    return true;
   }
 
   // 進了團但還沒準備：按「準備好了」（團的視窗收起來時先打開）
@@ -5589,7 +5546,6 @@
     if (!isRaidMode() || document.body.classList.contains('in-lobby')) return;
     const ui = window.RO_RAIDUI, state = raidUiState(), now = Date.now();
     if (!state || !raidFarmSince) return;
-    hasFarmedInQueue = true;
     if (now - (state.infoAt || 0) > RAID_INFO_STALE_MS && now - raidAskedAt > RAID_ASK_GAP_MS && typeof ui.ask === 'function') {
       raidAskedAt = now;
       ui.ask();
@@ -5597,8 +5553,7 @@
     if (!state.g) {
       if (state.pool || (state.infoAt || 0) <= raidFarmSince) return;
       raidFarmSince = 0;
-      if (!isRaidQueueLost) showToast('⚔️ 進關卡後副本配對被取消了，之後改成先在大廳等 3 分鐘再去刷關卡', 6000);
-      isRaidQueueLost = true;
+      showToast('⚔️ 進關卡後副本配對被取消了，這場刷完回大廳會重新配對', 6000);
       return;
     }
     if (raidReadyTick()) return;
@@ -5683,7 +5638,6 @@
     if (blockReason) return leaveRaidForStages(blockReason);
     raidBlockShown = '';
     if (raidReadyTick()) return true;
-    if (rotateSlowRaidQueue()) return true;
     if (canFarmWhileQueued()) return leaveLobbyWhileQueued();
     const visibleBtn = (pred) => [...document.querySelectorAll('button')].find(b => {
       if (b.closest('#ro-helper-panel') || b.disabled || b.classList.contains('hidden')) return false;
@@ -5701,7 +5655,7 @@
     const readyBtn = visibleBtn(t => t === '準備好了');
     if (readyBtn) return clickThrottled(readyBtn, '⚔️ 副本團本：已加入團，點擊準備好了...');
     const cancelMatchBtn = visibleBtn(t => t.includes('取消配對'));
-    if (cancelMatchBtn) { raidAnyFilterDone = false; updateStatus(config.raidFallbackChapter === RAID_FALLBACK_OFF ? '⚔️ 副本團本：配對中，等待適合的團...' : '⚔️ 副本團本：配對中，等一下沒配到就先去刷關卡...'); return true; }
+    if (cancelMatchBtn) { raidAnyFilterDone = false; updateStatus(config.raidFallbackChapter === RAID_FALLBACK_OFF ? '⚔️ 副本團本：配對中，等待適合的團...' : '⚔️ 副本團本：配對中...'); return true; }
     const raidState = window.RO_RAIDUI && typeof window.RO_RAIDUI.state === 'function' ? window.RO_RAIDUI.state() : null;
     const isQueuedNow = Boolean(raidState && (raidState.pool || raidState.g));
     if (isQueuedNow) raidAnyFilterDone = false; // 這次配對結束後，下次重新確認
