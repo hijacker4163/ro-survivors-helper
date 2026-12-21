@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.54
+// @version      2.0.24.55
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.54';
+  const SCRIPT_VERSION = '2.0.24.55';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2396,10 +2396,10 @@
         // 舊版沒有出現統計：先用現有紀錄回填，之後每筆新增再累計（超過 100 筆也不歸零）
         const cardSeen = parsed.cardSeen != null ? parsed.cardSeen|0 : records.filter(r => r.kind === 'card').length;
         const equipSeen = parsed.equipSeen != null ? parsed.equipSeen|0 : records.filter(r => r.kind === 'equip').length;
-        return { records, wins: parsed.wins|0, losses: parsed.losses|0, cardSeen, equipSeen };
+        return { records, wins: parsed.wins|0, losses: parsed.losses|0, cardSeen, equipSeen, raidRuns: parsed.raidRuns|0 };
       }
     } catch (e) {}
-    return { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0 };
+    return { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0, raidRuns: 0 };
   }
   let raidRollHistory = loadRaidRollHistory();
   function saveRaidRollHistory() {
@@ -2524,9 +2524,16 @@
       finalizeRaidRollRecord(rec, text);
     });
   }
+  function raidRollStatsText() {
+    return `副本 ${raidRollHistory.raidRuns|0}／王卡 ${raidRollHistory.cardSeen|0}／骰到 ${raidRollHistory.wins|0}`;
+  }
+  function noteRaidRunStarted() {
+    raidRollHistory.raidRuns = (raidRollHistory.raidRuns|0) + 1;
+    saveRaidRollHistory();
+  }
   function updateRaidRollButton() {
     const btn = document.getElementById('ro-h-raid-roll-btn');
-    if (btn) btn.textContent = `🎲 王卡骰卡紀錄（王卡 ${raidRollHistory.cardSeen|0}／裝備 ${raidRollHistory.equipSeen|0}／骰到 ${raidRollHistory.wins}）`;
+    if (btn) btn.textContent = `🎲 王卡骰卡紀錄（${raidRollStatsText()}）`;
   }
   let currentPickActions = [];
 
@@ -5713,7 +5720,7 @@
   let raidRunActive = false, raidLobbySince = 0;
   function raidLifecycleBlocked() {
     if (isInRaid()) {
-      if (!raidRunActive) { raidFailedUntil.clear(); } // 打完可能解鎖新難度，從最難的重新排
+      if (!raidRunActive) { raidFailedUntil.clear(); noteRaidRunStarted(); } // 進副本計次；打完可能解鎖新難度，從最難的重新排
       raidRunActive = true;
       raidLobbySince = 0;
       return true;
@@ -12439,7 +12446,7 @@
             <button class="ro-hist-close-btn" id="ro-raid-roll-close-x" aria-label="關閉">✕</button>
           </div>
         </div>
-        <div class="ro-hist-modal-sub">王卡出現 <b>${raidRollHistory.cardSeen|0}</b> 次／裝備出現 <b>${raidRollHistory.equipSeen|0}</b> 次／骰到 <b>${raidRollHistory.wins}</b> 次／沒骰到 <b>${raidRollHistory.losses}</b> 次</div>
+        <div class="ro-hist-modal-sub">副本次數 <b>${raidRollHistory.raidRuns|0}</b> 次／王卡出現 <b>${raidRollHistory.cardSeen|0}</b> 次／骰到 <b>${raidRollHistory.wins|0}</b> 次／沒骰到 <b>${raidRollHistory.losses|0}</b> 次</div>
         <div class="ro-hist-modal-body">${rows}</div>
         <div class="ro-hist-modal-footer"><span class="ro-hist-footer-note">共 ${raidRollHistory.records.length} 筆紀錄（最多保存最近 100 筆）</span><button class="ro-hist-btn-done" id="ro-raid-roll-save-btn">關閉</button></div>
       </div>`;
@@ -12448,7 +12455,7 @@
     document.getElementById('ro-raid-roll-save-btn').onclick = close;
     document.getElementById('ro-raid-roll-clear-btn').onclick = () => {
       if (confirm('確定要清空王卡骰卡紀錄與統計嗎？')) {
-        raidRollHistory = { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0 };
+        raidRollHistory = { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0, raidRuns: 0 };
         saveRaidRollHistory();
         renderRaidRollModalContent();
       }
@@ -13594,7 +13601,7 @@
         <button class="ro-h-btn-history" id="ro-h-history-btn" title="查看技能與道具選擇歷史紀錄">
           ${t('history_btn')}
         </button>
-        <button class="ro-h-btn-history" id="ro-h-raid-roll-btn" title="查看王卡骰卡紀錄">🎲 王卡骰卡紀錄（王卡 ${raidRollHistory.cardSeen|0}／裝備 ${raidRollHistory.equipSeen|0}／骰到 ${raidRollHistory.wins}）</button>
+        <button class="ro-h-btn-history" id="ro-h-raid-roll-btn" title="查看王卡骰卡紀錄">🎲 王卡骰卡紀錄（副本 ${raidRollHistory.raidRuns|0}／王卡 ${raidRollHistory.cardSeen|0}／骰到 ${raidRollHistory.wins|0}）</button>
 
         <div class="ro-h-stats" id="ro-h-stats" title="${t('stats_tooltip') || '雙擊可重設所有統計數據'}">
           <span>${t('stats_runs')}: <b>${config.stats.runsStarted || 0}</b></span> | <span style="color: #34d399;">${t('stats_victories')}: <b>${config.stats.victories || 0}</b></span> | <span style="color: ${(config.stats.deaths || 0) > 0 ? '#f87171' : '#cbd5e1'};">${t('stats_deaths')}: <b>${config.stats.deaths || 0}</b></span> | <span style="color: ${(config.stats.aborted || 0) > 0 ? '#fbbf24' : '#cbd5e1'};" title="手動放棄 / ESC退出 / 斷線">${t('stats_aborted')}: <b>${config.stats.aborted || 0}</b></span>
@@ -13603,9 +13610,6 @@
         <div class="ro-ui-settings-footer">
           <span>RO Survivors · v${SCRIPT_VERSION}</span>
           <div class="ro-ui-footer-actions">
-            <a class="ro-ui-support-link" href="https://ko-fi.com/martianrabbit" target="_blank" rel="noopener noreferrer">
-              ${config.lang === 'en' ? '☕ Buy the author a coffee' : '☕ 請作者喝咖啡'}
-            </a>
             <button id="ro-helper-lang-btn" type="button" title="切換語言 / Switch language">${config.lang === 'en' ? '繁體中文' : 'English'}</button>
           </div>
         </div>
