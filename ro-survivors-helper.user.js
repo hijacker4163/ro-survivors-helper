@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.53
+// @version      2.0.24.54
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.53';
+  const SCRIPT_VERSION = '2.0.24.54';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2383,26 +2383,70 @@
 
   // 王卡骰卡紀錄：物品/需要或蕭貪/點數/贏輸，統計骰到與沒骰到次數
   const STORAGE_KEY_RAID_ROLL = 'ro_survivors_raid_roll_history_v1';
+  function raidRollKindOf(item, rowText) {
+    const t = String(item || '') + ' ' + String(rowText || '');
+    return /卡片|王卡|精英卡|中王卡|首領卡/.test(t) ? 'card' : 'equip';
+  }
   function loadRaidRollHistory() {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY_RAID_ROLL) || 'null');
-      if (parsed && Array.isArray(parsed.records)) return { records: parsed.records.slice(0, 100), wins: parsed.wins|0, losses: parsed.losses|0 };
+      if (parsed && Array.isArray(parsed.records)) {
+        const records = parsed.records.slice(0, 100);
+        records.forEach(r => { if (!r.kind) r.kind = raidRollKindOf(r.item); });
+        // 舊版沒有出現統計：先用現有紀錄回填，之後每筆新增再累計（超過 100 筆也不歸零）
+        const cardSeen = parsed.cardSeen != null ? parsed.cardSeen|0 : records.filter(r => r.kind === 'card').length;
+        const equipSeen = parsed.equipSeen != null ? parsed.equipSeen|0 : records.filter(r => r.kind === 'equip').length;
+        return { records, wins: parsed.wins|0, losses: parsed.losses|0, cardSeen, equipSeen };
+      }
     } catch (e) {}
-    return { records: [], wins: 0, losses: 0 };
+    return { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0 };
   }
   let raidRollHistory = loadRaidRollHistory();
   function saveRaidRollHistory() {
     try { localStorage.setItem(STORAGE_KEY_RAID_ROLL, JSON.stringify(raidRollHistory)); } catch (e) {}
     updateRaidRollButton();
   }
-  function raidRollParseResult(text) {
-    const t = String(text || '');
-    let points = null;
-    const m = t.match(/(?:點數|骰出|擲出)[:：\s]*(\d{1,3})/) || t.match(/(\d{1,3})\s*點/);
-    if (m) points = Number(m[1]);
-    let result = null;
-    if (/未獲得|沒骰到|未骰到|沒得到|未得到|輸給|被[^\s]{1,20}獲得/.test(t)) result = 'lose';
-    else if (/獲得|得到|贏得|骰到|歸你|勝利/.test(t)) result = 'win';
+  let raidRollSelfNameCache = '';
+  function raidRollSelfName() {
+    const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
+    const candidates = [];
+    try {
+      const hud = document.querySelector('#hud-name');
+      if (hud) candidates.push(clean([...hud.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')));
+      candidates.push(clean(document.querySelector('#lobby-labels .lobby-name.self')?.textContent));
+      candidates.push(clean(document.querySelector('.pf-row.me .pf-name b')?.textContent));
+      const ui = window.RO_RAIDUI;
+      const state = ui && typeof ui.state === 'function' ? ui.state() : null;
+      const me = state && state.g && (state.g.members || []).find(m => m.aid === state.meAid);
+      if (me) candidates.push(clean(me.name || me.nick || me.charName || me.playerName));
+    } catch (e) {}
+    const name = candidates.find(c => c && c.length >= 2 && c.length <= 30);
+    if (name) raidRollSelfNameCache = name;
+    return name || raidRollSelfNameCache;
+  }
+  // 結算清單用詞（fanwiki/公告）：每件列全員選擇與點數、標出「得主」。
+  // 例：名字 需要 87 得主／得主：名字／名字（得主）蕭貪 45
+  function raidRollParseResult(text, selfName) {
+    const t = String(text || '').replace(/\s+/g, ' ');
+    const self = String(selfName || '').trim();
+    let points = null, result = null;
+    if (self && t.includes(self)) {
+      const idx = t.indexOf(self);
+      const after = t.slice(idx + self.length, idx + self.length + 60);
+      const before = t.slice(Math.max(0, idx - 30), idx);
+      const pm = after.match(/(?:需要|蕭貪|放棄)?\s*[:：]?\s*(\d{1,3})(?!\d)/) || before.match(/(\d{1,3})\s*$/);
+      if (pm) points = Number(pm[1]);
+      if (/^\s*[（(]?得主/.test(after) || /^\s*(?:需要|蕭貪|放棄)?\s*[:：]?\s*\d{1,3}\s*[（(]?得主/.test(after) || /得主\s*[:：]\s*$/.test(before)) result = 'win';
+      else if (/得主/.test(t)) result = 'lose';
+    }
+    if (points == null) {
+      const m = t.match(/(?:點數|骰出|擲出)[:：\s]*(\d{1,3})/) || t.match(/(\d{1,3})\s*點/);
+      if (m) points = Number(m[1]);
+    }
+    if (!result) {
+      if (/未獲得|沒骰到|未骰到|沒得到|未得到|輸給|被[^\s]{1,20}獲得/.test(t)) result = 'lose';
+      else if (/獲得|得到|贏得|骰到|歸你|勝利/.test(t)) result = 'win';
+    }
     return { points, result };
   }
   function raidRollChoiceFromButtons(texts, disabled) {
@@ -2425,7 +2469,11 @@
     return name || '未知物品';
   }
   function addRaidRollRecord(row, choice) {
-    const rec = { id: Date.now() + '_' + Math.floor(Math.random()*1000), timeStr: new Date().toLocaleTimeString('zh-TW',{hour12:false}), item: raidRollItemName(row), choice, points: null, result: 'pending' };
+    const item = raidRollItemName(row);
+    const kind = raidRollKindOf(item, row.textContent || '');
+    if (kind === 'card') raidRollHistory.cardSeen = (raidRollHistory.cardSeen|0) + 1;
+    else raidRollHistory.equipSeen = (raidRollHistory.equipSeen|0) + 1;
+    const rec = { id: Date.now() + '_' + Math.floor(Math.random()*1000), timeStr: new Date().toLocaleTimeString('zh-TW',{hour12:false}), item, kind, choice, points: null, result: 'pending', selfName: raidRollSelfName() };
     raidRollHistory.records.unshift(rec);
     raidRollHistory.records = raidRollHistory.records.slice(0, 100);
     raidRollPending.set(row, rec.id);
@@ -2433,7 +2481,9 @@
     return rec;
   }
   function finalizeRaidRollRecord(rec, text) {
-    const parsed = raidRollParseResult(text);
+    if (!rec.selfName) rec.selfName = raidRollSelfName();
+    const parsed = raidRollParseResult(text, rec.selfName);
+    if (!parsed.result && /得主/.test(String(text || ''))) rec.rawDone = String(text || '').replace(/\s+/g, ' ').slice(0, 160);
     if (parsed.points != null) rec.points = parsed.points;
     if (parsed.result && rec.result === 'pending') {
       rec.result = parsed.result;
@@ -2448,15 +2498,22 @@
     for (const [row, id] of [...raidRollPending]) {
       const rec = raidRollHistory.records.find(r => r.id === id);
       if (!rec) { raidRollPending.delete(row); continue; }
-      if (row.classList.contains('done')) {
-        finalizeRaidRollRecord(rec, row.textContent || '');
+      const rowText = row.textContent || '';
+      if (row.classList.contains('done') || /得主/.test(rowText)) {
+        finalizeRaidRollRecord(rec, rowText);
         if (rec.result !== 'pending') raidRollPending.delete(row);
       } else if (!document.contains(row)) {
+        // 列被移除（結算清單換容器）：全頁找同物品且有得主的區塊再解析一次
+        const base = String(rec.item || '').split(/[・·]/)[0].trim();
+        const hit = base && [...document.querySelectorAll('#rd-roll .rd-it, #gameover *, #go-server-loot *')]
+          .find(el => el.children.length <= 6 && (el.textContent || '').includes(base) && /得主/.test(el.textContent || ''));
+        if (hit) finalizeRaidRollRecord(rec, hit.textContent || '');
         raidRollPending.delete(row);
       }
     }
     // 手動骰的列：done 且沒記過，補記一筆
-    document.querySelectorAll('#rd-roll .rd-it.done').forEach(row => {
+    document.querySelectorAll('#rd-roll .rd-it.done, #rd-roll .rd-it').forEach(row => {
+      if (!row.classList.contains('done') && !/得主/.test(row.textContent || '')) return;
       if (raidRollSeenDone.has(row) || raidRollPending.has(row)) return;
       raidRollSeenDone.add(row);
       const text = row.textContent || '';
@@ -2469,7 +2526,7 @@
   }
   function updateRaidRollButton() {
     const btn = document.getElementById('ro-h-raid-roll-btn');
-    if (btn) btn.textContent = `🎲 王卡骰卡紀錄（骰到 ${raidRollHistory.wins}／沒骰到 ${raidRollHistory.losses}）`;
+    if (btn) btn.textContent = `🎲 王卡骰卡紀錄（王卡 ${raidRollHistory.cardSeen|0}／裝備 ${raidRollHistory.equipSeen|0}／骰到 ${raidRollHistory.wins}）`;
   }
   let currentPickActions = [];
 
@@ -12371,7 +12428,7 @@
     const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const rows = raidRollHistory.records.map(r => {
       const badge = r.result === 'win' ? '<b style="color:#24684f">✅ 骰到</b>' : (r.result === 'lose' ? '<b style="color:#8f2635">❌ 沒骰到</b>' : '<b style="color:#896108">⏳ 等待結果</b>');
-      return `<div class="ro-hist-item"><div class="ro-hist-item-header"><div class="ro-hist-item-meta"><span class="ro-hist-time">${esc(r.timeStr)}</span></div><div class="ro-hist-chosen-summary">🎲 <b>${esc(r.item)}</b>　選：<b>${esc(r.choice)}</b>　點數：<b>${r.points == null ? '—' : r.points}</b>　${badge}</div></div></div>`;
+      return `<div class="ro-hist-item"><div class="ro-hist-item-header"><div class="ro-hist-item-meta"><span class="ro-hist-time">${esc(r.timeStr)}</span></div><div class="ro-hist-chosen-summary">🎲 ${r.kind === 'card' ? '🃏王卡' : '⚔️裝備'} <b>${esc(r.item)}</b>　選：<b>${esc(r.choice)}</b>　點數：<b>${r.points == null ? '—' : r.points}</b>　${badge}</div></div></div>`;
     }).join('') || '<div style="text-align:center;padding:40px 15px;color:#455b76">目前尚無王卡骰卡紀錄，副本王卡擲骰後會自動記錄。</div>';
     modal.innerHTML = `
       <div class="ro-hist-modal-box" role="dialog" aria-modal="true">
@@ -12382,7 +12439,7 @@
             <button class="ro-hist-close-btn" id="ro-raid-roll-close-x" aria-label="關閉">✕</button>
           </div>
         </div>
-        <div class="ro-hist-modal-sub">骰到 <b>${raidRollHistory.wins}</b> 次／沒骰到 <b>${raidRollHistory.losses}</b> 次（共 ${raidRollHistory.wins + raidRollHistory.losses} 次有結果）</div>
+        <div class="ro-hist-modal-sub">王卡出現 <b>${raidRollHistory.cardSeen|0}</b> 次／裝備出現 <b>${raidRollHistory.equipSeen|0}</b> 次／骰到 <b>${raidRollHistory.wins}</b> 次／沒骰到 <b>${raidRollHistory.losses}</b> 次</div>
         <div class="ro-hist-modal-body">${rows}</div>
         <div class="ro-hist-modal-footer"><span class="ro-hist-footer-note">共 ${raidRollHistory.records.length} 筆紀錄（最多保存最近 100 筆）</span><button class="ro-hist-btn-done" id="ro-raid-roll-save-btn">關閉</button></div>
       </div>`;
@@ -12391,7 +12448,7 @@
     document.getElementById('ro-raid-roll-save-btn').onclick = close;
     document.getElementById('ro-raid-roll-clear-btn').onclick = () => {
       if (confirm('確定要清空王卡骰卡紀錄與統計嗎？')) {
-        raidRollHistory = { records: [], wins: 0, losses: 0 };
+        raidRollHistory = { records: [], wins: 0, losses: 0, cardSeen: 0, equipSeen: 0 };
         saveRaidRollHistory();
         renderRaidRollModalContent();
       }
@@ -13537,7 +13594,7 @@
         <button class="ro-h-btn-history" id="ro-h-history-btn" title="查看技能與道具選擇歷史紀錄">
           ${t('history_btn')}
         </button>
-        <button class="ro-h-btn-history" id="ro-h-raid-roll-btn" title="查看王卡骰卡紀錄">🎲 王卡骰卡紀錄（骰到 ${raidRollHistory.wins}／沒骰到 ${raidRollHistory.losses}）</button>
+        <button class="ro-h-btn-history" id="ro-h-raid-roll-btn" title="查看王卡骰卡紀錄">🎲 王卡骰卡紀錄（王卡 ${raidRollHistory.cardSeen|0}／裝備 ${raidRollHistory.equipSeen|0}／骰到 ${raidRollHistory.wins}）</button>
 
         <div class="ro-h-stats" id="ro-h-stats" title="${t('stats_tooltip') || '雙擊可重設所有統計數據'}">
           <span>${t('stats_runs')}: <b>${config.stats.runsStarted || 0}</b></span> | <span style="color: #34d399;">${t('stats_victories')}: <b>${config.stats.victories || 0}</b></span> | <span style="color: ${(config.stats.deaths || 0) > 0 ? '#f87171' : '#cbd5e1'};">${t('stats_deaths')}: <b>${config.stats.deaths || 0}</b></span> | <span style="color: ${(config.stats.aborted || 0) > 0 ? '#fbbf24' : '#cbd5e1'};" title="手動放棄 / ESC退出 / 斷線">${t('stats_aborted')}: <b>${config.stats.aborted || 0}</b></span>
