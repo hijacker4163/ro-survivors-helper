@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.61
+// @version      2.0.24.62
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.61';
+  const SCRIPT_VERSION = '2.0.24.62';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4676,6 +4676,32 @@
     return candidates.find(b => /裝備會消失|淬鍊進.*圖鑑|登錄/.test(ancestorText(b, 6))) ||
       candidates.find(b => ancestorText(b, 6)) || null;
   }
+  // 史詩品質確認視窗多一個勾選框「我了解這件裝備會消失，不能還原」，沒勾之前
+  // 「淬鍊」按鈕是 disabled（2026-12-22 截圖），只找 enabled 按鈕永遠等不到。
+  // 只認淬鍊確認視窗內的勾選框：祖先文字同時有我了解/裝備會消失/淬鍊/取消，
+  // 且取文字最短的祖先，避免面板其他勾選框爬到整頁文字誤判。
+  function findQuenchAckCheckbox() {
+    if (!config.autoQuenchEnabled) return null;
+    let best = null, bestLen = Infinity;
+    for (const cb of document.querySelectorAll('input[type="checkbox"]')) {
+      if (!saleElementVisible(cb) || cb.disabled) continue;
+      let node = cb.parentElement;
+      for (let i = 0; node && i < 6; i++, node = node.parentElement) {
+        const text = node.innerText || '';
+        if (/我了解/.test(text) && /裝備會消失/.test(text) && /淬鍊/.test(text) && /取消/.test(text)) {
+          if (text.length < bestLen) { best = cb; bestLen = text.length; }
+          break;
+        }
+      }
+    }
+    return bestLen < 800 ? best : null;
+  }
+  function tickQuenchAck() {
+    const cb = findQuenchAckCheckbox();
+    if (!cb) return false;
+    if (!cb.checked) cb.click();
+    return true;
+  }
   // 淬鍊成功後還會跳完成彈窗「…已登錄（2/3）」＋取消/知道了（2026-12-21 截圖）。
   // 只認淬鍊＋已登錄視窗內的「知道了」，不誤點其他彈窗；沒點掉會擋住後續流程卡住。
   function findQuenchDoneButton() {
@@ -4957,8 +4983,12 @@
                 quenchBtn.click();
                 // 確認視窗非同步跳出：輪詢等它出現（最多 5 秒）再點「淬鍊」，
                 // 不能點完同一瞬間就找按鈕（.58 卡視窗的根因）。
-                const confirmBtn = await roWaitFor(
-                  () => !config.enabled ? 'stopped' : !inventoryRow(uid) ? 'gone' : findQuenchConfirmButton(quenchBtn), 5000);
+                const confirmBtn = await roWaitFor(() => {
+                  if (!config.enabled) return 'stopped';
+                  if (!inventoryRow(uid)) return 'gone';
+                  tickQuenchAck(); // 史詩要先勾「我了解這件裝備會消失」，淬鍊鈕才會 enabled
+                  return findQuenchConfirmButton(quenchBtn);
+                }, 5000);
                 if (confirmBtn === 'gone' || !inventoryRow(uid)) {
                   quenched = true;
                 } else if (confirmBtn && confirmBtn !== 'stopped') {
@@ -4967,6 +4997,7 @@
                   // 點完等裝備真的消失（最多 5 秒）；視窗還開著就補點（最多 3 次）。
                   quenched = Boolean(await roWaitFor(() => !inventoryRow(uid), 5000));
                   for (let retries = 0; !quenched && retries < 3; retries++) {
+                    tickQuenchAck();
                     const again = findQuenchConfirmButton(quenchBtn);
                     if (!again) break;
                     again.click();
@@ -4974,7 +5005,7 @@
                   }
                 }
                 if (quenched) await dismissQuenchDone();
-                if (!findQuenchConfirmButton(quenchBtn) && !findQuenchDoneButton()) quenchWatch = null;
+                if (!findQuenchConfirmButton(quenchBtn) && !findQuenchDoneButton() && !findQuenchAckCheckbox()) quenchWatch = null;
                 if (quenched) {
                   lastQuenchCount++;
                   if (setKey) quenchedSetKeys.add(setKey);
@@ -5047,7 +5078,7 @@
   function finishSaleScan(tierIds) {
     const note = showSaleStatus;
     if (!config.enabled) { quenchWatch = null; sale = { phase: 'ready' }; return; }
-    if (quenchWatch && (findQuenchConfirmButton(null) || findQuenchDoneButton())) {
+    if (quenchWatch && (findQuenchConfirmButton(null) || findQuenchDoneButton() || findQuenchAckCheckbox())) {
       sale = { phase: 'quenching', scanDone: true, start: Date.now(), next: 0 };
       note('自動淬鍊視窗開著，暫停賣裝/配對，處理中…');
       return;
@@ -5085,10 +5116,27 @@
       return true;
     }
     quenchDoneClicks = 0;
+    // 史詩淬鍊確認視窗殘留看門狗：勾選框還在就先勾、再點 enabled 的「淬鍊」，
+    // 不管目前 phase，避免視窗擋住大廳/配對流程（掃描中交給掃描迴圈處理）。
+    if (!saleScanRunning && sale.phase !== 'quenching' && findQuenchAckCheckbox()) {
+      if ((quenchWatch?.clicks || 0) >= 10) {
+        showSaleStatus('自動淬鍊確認視窗仍開著，已暫停賣裝/配對，請手動確認或取消');
+        return true;
+      }
+      if (now0 >= (quenchWatch?.next || 0)) {
+        tickQuenchAck();
+        const btn = findQuenchConfirmButton(null);
+        if (btn) btn.click();
+        quenchWatch = { uid: quenchWatch?.uid, since: quenchWatch?.since || now0, clicks: (quenchWatch?.clicks || 0) + 1, next: now0 + 1000 };
+      }
+      showSaleStatus('自動淬鍊確認視窗開著，勾選確認中，暫停賣裝/配對…');
+      return true;
+    }
     if (saleScanRunning && sale.phase !== 'quenching') sale = { phase: 'quenching', start: now0, next: 0 };
     // 淬鍊確認視窗看門狗：我們開啟的視窗還開著時，暫停掃描/賣裝/配對並補點「淬鍊」，
     // 不會像 .58 一樣視窗還開著就關背包走去賣裝/配對。
     if (sale.phase === 'quenching') {
+      tickQuenchAck();
       const confirmBtn = findQuenchConfirmButton(null);
       if (confirmBtn && (sale.scanDone || now0 - (sale.start || now0) > 180000)) {
         if ((sale.clicks || 0) >= 10) {
@@ -5099,7 +5147,7 @@
         showSaleStatus('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
         return true;
       }
-      if (sale.scanDone && !confirmBtn && !findQuenchDoneButton()) {
+      if (sale.scanDone && !confirmBtn && !findQuenchDoneButton() && !findQuenchAckCheckbox()) {
         quenchWatch = null;
         const panel = document.getElementById('charpanel');
         if (saleElementVisible(panel)) panel.querySelector('#cp-back')?.click();
@@ -5111,6 +5159,7 @@
       return true;
     }
     if (quenchWatch) {
+      tickQuenchAck();
       const confirmBtn = findQuenchConfirmButton(null);
       if (confirmBtn) {
         if ((quenchWatch.clicks || 0) >= 10) {
