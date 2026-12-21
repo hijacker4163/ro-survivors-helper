@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.49
+// @version      2.0.24.50
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.49';
+  const SCRIPT_VERSION = '2.0.24.50';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4945,7 +4945,9 @@
   let raidPassedArrow = null; // 已經走到、而且王也出來了的門口（記物件本身：下一場同一道門會是新物件）
   let raidLockedTargetId = null;
   let raidFloodBuffer = null;
-  let raidProgress = null; // { game, kind, id, best, length, at, seen, tries, until, spot }：目前目標的趕路進度
+  let raidProgress = null; // { game, kind, id, best, length, at, seen, tries, until, spot, anchorX, anchorY, anchorAt }：目前目標的趕路進度
+  let raidAvoidCells = new Set(); // 實際撞牆卡住的格子：地圖 mask 說可走但角色過不去（樹根等），重規劃時繞開
+  let raidAvoidUntil = 0;
 
   // 只有副本進行中才回傳資料；一般關卡與世界王一律為 null
   function getRaidContext(game) {
@@ -5056,8 +5058,10 @@
     cost[start] = 0;
     queue[0] = start;
     let head = 0, tail = 1;
+    const avoid = performance.now() < raidAvoidUntil ? raidAvoidCells : null;
     const visit = (cell, from, step) => {
       if (prev[cell] >= 0 || !mask[cell]) return;
+      if (avoid && cell !== start && avoid.has(cell)) return;
       prev[cell] = from;
       cost[cell] = cost[from] + step;
       queue[tail++] = cell;
@@ -5173,18 +5177,39 @@
     const now = performance.now(), player = game.player;
     const isSameTrip = raidProgress && raidProgress.game === game && raidProgress.kind === goal.kind && raidProgress.id === goal.id
       && now - raidProgress.seen < 2000 && Math.abs(goal.length - raidProgress.length) < RAID_NEW_TRIP_PX;
-    if (!isSameTrip || goal.length < raidProgress.best - RAID_PROGRESS_PX) {
-      raidProgress = { game, kind: goal.kind, id: goal.id, best: goal.length, length: goal.length, at: now, seen: now, tries: 0, until: 0, spot: null };
+    if (!isSameTrip) {
+      if (!raidProgress || raidProgress.game !== game) { raidAvoidCells.clear(); raidAvoidUntil = 0; }
+      raidProgress = { game, kind: goal.kind, id: goal.id, best: goal.length, length: goal.length, at: now, seen: now, tries: 0, until: 0, spot: null, anchorX: player.x, anchorY: player.y, anchorAt: now };
       return null;
     }
-    raidProgress = { ...raidProgress, seen: now, length: goal.length };
+    // 位置錨點：真的有移動才重置；沿牆滑動讓路程小幅變短不能重置卡住判定與脫困次數
+    const moved = Math.hypot(player.x - raidProgress.anchorX, player.y - raidProgress.anchorY);
+    const anchor = moved >= RAID_CELL
+      ? { anchorX: player.x, anchorY: player.y, anchorAt: now }
+      : { anchorX: raidProgress.anchorX, anchorY: raidProgress.anchorY, anchorAt: raidProgress.anchorAt };
+    const progressed = goal.length < raidProgress.best - RAID_PROGRESS_PX;
+    raidProgress = { ...raidProgress, ...anchor, seen: now, length: goal.length,
+      best: progressed ? goal.length : raidProgress.best,
+      at: progressed && moved >= RAID_CELL ? now : raidProgress.at };
     if (now >= raidProgress.until) {
-      if (now - raidProgress.at < RAID_STUCK_MS) return null;
+      const noProgress = now - raidProgress.at >= RAID_STUCK_MS;
+      const noMove = now - anchor.anchorAt >= 3000 && moved < 20;
+      if (!noProgress && !noMove) return null;
       const tries = raidProgress.tries + 1;
-      // 以目前位置重新計算進度：目標會移動，舊的最短路程不一定還做得到
-      raidProgress = { ...raidProgress, tries, best: goal.length, at: now + RAID_UNSTUCK_MS, until: now + RAID_UNSTUCK_MS, spot: tries % 2 ? null : raidDetourSpot(game.walk, flood, player, tries) };
-      if (game.keys && typeof game.keys.clear === 'function') game.keys.clear(); // 按鍵殘留會蓋掉自動走位
-      console.warn(`[RO Controller] 副本卡住第 ${tries} 次，位置 (${Math.floor(player.x / RAID_CELL)}, ${Math.floor(player.y / RAID_CELL)})，目標 ${goal.label}，路程 ${Math.round(goal.length)}px`);
+      // 把前方撞住的格子封起來，下一拍 flood 重規劃繞開（mask 說可走但實際過不去的樹根/牆角）
+      const ahead = cells.find(c => Math.hypot(c.x - player.x, c.y - player.y) > 24);
+      if (ahead) {
+        const ax = Math.floor((player.x + ahead.x) / 2 / RAID_CELL), ay = Math.floor((player.y + ahead.y) / 2 / RAID_CELL);
+        const gx = Math.floor(ahead.x / RAID_CELL), gy = Math.floor(ahead.y / RAID_CELL);
+        raidAvoidCells.add(ay * flood.w + ax);
+        raidAvoidCells.add(gy * flood.w + gx);
+        raidAvoidUntil = now + 60000;
+      }
+      raidProgress = { ...raidProgress, tries, best: goal.length, at: now + RAID_UNSTUCK_MS, until: now + RAID_UNSTUCK_MS,
+        anchorX: player.x, anchorY: player.y, anchorAt: now,
+        spot: tries % 2 ? null : raidDetourSpot(game.walk, flood, player, tries) };
+      if (game.keys && typeof game.keys.clear === 'function') game.keys.clear();
+      console.warn(`[RO Controller] 副本卡住第 ${tries} 次，位置 (${Math.floor(player.x / RAID_CELL)}, ${Math.floor(player.y / RAID_CELL)})，目標 ${goal.label}，路程 ${Math.round(goal.length)}px，封鎖格 ${raidAvoidCells.size}`);
     }
     return raidProgress.spot ? [raidProgress.spot] : cells;
   }
@@ -5210,12 +5235,29 @@
       .map(c => ({ x: raidCellCenter(c % flood.w), y: raidCellCenter(Math.floor(c / flood.w)) }));
   }
 
+  // 拉直路線時要求兩側淨空：只擦過牆角的直線角色身體過不去，會卡在樹根/牆角原地撞
+  function raidLineClearMargin(walk, a, b, margin = 20) {
+    if (!raidLineClear(walk, a, b)) return false;
+    if (!walk.mask || !walk.w) return true;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const px = -dy / len * margin, py = dx / len * margin;
+    const steps = Math.max(1, Math.ceil(len / 16));
+    for (let i = 1; i < steps; i++) {
+      const x = a.x + dx * i / steps, y = a.y + dy * i / steps;
+      for (const [ox, oy] of [[px, py], [-px, -py]]) {
+        const cx = Math.floor((x + ox) / RAID_CELL), cy = Math.floor((y + oy) / RAID_CELL);
+        if (cx < 0 || cy < 0 || cx >= walk.w || cy >= walk.h || !walk.mask[cy * walk.w + cx]) return false;
+      }
+    }
+    return true;
+  }
+
   // 把逐格路線拉直成轉折點
   function raidPathPoints(walk, leg, player) {
     const points = [];
     let from = { x: player.x, y: player.y };
     for (let i = 0; i < leg.length; i++) {
-      if (i + 1 < leg.length && raidLineClear(walk, from, leg[i + 1])) continue;
+      if (i + 1 < leg.length && raidLineClearMargin(walk, from, leg[i + 1])) continue;
       points.push(leg[i]);
       from = leg[i];
     }
