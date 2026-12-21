@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.63
+// @version      2.0.24.64
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.63';
+  const SCRIPT_VERSION = '2.0.24.64';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2687,6 +2687,7 @@
   let currentGameState = 'UNKNOWN';
   let lastKnownGameState = 'UNKNOWN';
   let lobbyEnteredAt = 0;              // 返回大廳的時間戳記 (用於結算後冷卻等待)
+  let lobbyLeftAt = 0;                 // 離開大廳的時間戳記 (防狀態抖動反覆重置冷卻)
   let wasInParty = false;              // 記錄上局是否處於組隊狀態 (防剛回大廳瞬間單人搶進)
   let originalLeaderName = '';         // 記錄上一局或剛進大廳時的原隊長名稱 (隊員模式下用於偵測隊長退隊)
   const LOBBY_POST_RUN_COOLDOWN_MS = 15000; // 結算回大廳後之隊友同步安全緩衝期 (放寬至 15 秒)
@@ -5843,6 +5844,11 @@
     const m = option && (option.textContent || '').match(/今天剩\s*(\d+)\s*\/\s*(\d+)/);
     return m ? Number(m[1]) : null;
   }
+  // 地面真相：選單顯示該難度今天剩 0 且快速加入被停用＝這個難度現在排不進去。
+  // hu 陣列可能沒有地獄Ⅴ那格（欄位缺失被判能打），不能只靠次數欄位，否則永遠不降難度。
+  function raidQuickJoinGroundTruthExhausted(difficulty, quickBtnAny) {
+    return Boolean(quickBtnAny && quickBtnAny.disabled && raidMenuRemaining(difficulty) === 0);
+  }
   // 逐副本×難度判定：locked / exhausted / power / failed / ok（未知不擋，交給伺服器）
   function raidEligibility(state, id, raid, difficulty) {
     if (!raidProbeLogged && state && state.info) {
@@ -5899,6 +5905,24 @@
     raidFailedUntil.set(difficulty, Date.now() + RAID_JOIN_FAIL_MS);
     raidAnyFilterDone = false;
     showToast(`⚔️ 【${RAID_DIFFICULTY_NAMES[difficulty]}】排不進去，10 分鐘內先排別的難度`, 5000);
+  }
+
+  // 難度被封鎖後直接把選單往下切一階能選的，不等 state 資料（state 缺失時 setRaidDifficulty 不會動）
+  function raidDowngradeMenuDifficulty(difficulty) {
+    const select = document.getElementById('rg-q-diff');
+    if (!select) return null;
+    for (let d = difficulty - 1; d >= 0; d--) {
+      if (isRaidDifficultyFailed(d) || !raidDifficultySelectable(d)) continue;
+      const option = [...select.options].find(o => Number(o.value) === d)
+        || [...select.options].find(o => raidOptionMatchesDifficulty(o.textContent, d));
+      if (!option) continue;
+      select.value = option.value;
+      select.dispatchEvent(new window.Event('change', { bubbles: true }));
+      raidAnyFilterDone = false;
+      updateStatus(`⚔️ 副本團本：【${RAID_DIFFICULTY_NAMES[difficulty]}】排不進去，改排【${RAID_DIFFICULTY_NAMES[d]}】...`);
+      return d;
+    }
+    return null;
   }
 
   function raidChoicesAt(state, difficulty) {
@@ -6315,6 +6339,12 @@
       const r = b.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && pred((b.textContent || '').trim());
     });
+    // 含停用狀態的版本：快速加入灰掉時也要看得到它，才能點篩選／計失敗降難度，不死鎖
+    const visibleBtnAny = (pred) => [...document.querySelectorAll('button')].find(b => {
+      if (b.closest('#ro-helper-panel') || b.classList.contains('hidden')) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && pred((b.textContent || '').trim());
+    });
     const clickThrottled = (btn, status) => {
       const now = Date.now();
       if (now - raidLastClickAt < 2500) { updateStatus(status); return true; }
@@ -6352,8 +6382,9 @@
     if (raidState && prepareRaidChoice(raidState, clickThrottled)) return true;
     if (raidState && !isQueuedNow && raidRecruitTick(raidState, clickThrottled)) return true;
     const quickBtn = visibleBtn(t => t.includes('快速加入'));
-    if (!quickBtn) raidAnyFilterDone = false;
-    if (quickBtn && !isQueuedNow) {
+    const quickBtnAny = quickBtn || visibleBtnAny(t => t.includes('快速加入'));
+    if (!quickBtnAny) raidAnyFilterDone = false;
+    if (quickBtnAny && !isQueuedNow) {
       const want = (config.autoRaidName || '').trim();
       // 副本和難度已由 prepareRaidChoice 選好；接著按「我能打的都可以」，沒排進去再按快速加入
       if (want && !raidState) {
@@ -6387,6 +6418,25 @@
         }
         raidAnyFilterDone = true;
         raidAnyFilterTries = 0;
+      }
+      if (!quickBtn) {
+        // 快速加入灰掉（例：地獄Ⅴ今天剩 0）：篩選已點過驗證仍灰掉就計失敗，
+        // 計滿封鎖該難度並往下切，不再整條流程停擺落到大廳冷卻循環
+        const select = document.getElementById('rg-q-diff');
+        const difficulty = raidState ? raidDifficultyToPlay(raidState)
+          : (select && Number.isFinite(Number(select.value)) ? Number(select.value) : 0);
+        const exhausted = raidQuickJoinGroundTruthExhausted(difficulty, quickBtnAny);
+        if (!config.raidClimbDifficulty) {
+          updateStatus(`⚔️ 副本團本：【${RAID_DIFFICULTY_NAMES[difficulty]}】快速加入停用${exhausted ? '（今天剩 0）' : ''}，請選別的難度...`);
+          return true;
+        }
+        if (Date.now() - raidLastClickAt >= 2500) {
+          raidLastClickAt = Date.now();
+          countRaidJoinTry(difficulty);
+          if (isRaidDifficultyFailed(difficulty)) raidDowngradeMenuDifficulty(difficulty);
+        }
+        updateStatus(`⚔️ 副本團本：【${RAID_DIFFICULTY_NAMES[difficulty]}】快速加入停用${exhausted ? '（選單今天剩 0）' : ''}，計失敗降難度中...`);
+        return true;
       }
       if (raidState && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidDifficultyToPlay(raidState));
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
@@ -10762,13 +10812,16 @@
     }
 
     if (state !== 'LOBBY') {
+      if (lastKnownGameState === 'LOBBY') lobbyLeftAt = performance.now();
       if (isWalkingToNpc) {
         releaseAllMovementKeys();
       }
       festivalNavPhase = 0;
       navStepCount = 0;
-    } else if (lastKnownGameState !== 'LOBBY') {
-      // 剛從戰鬥結算、載入中或選角返回大廳：徹底重置所有導航計時與移動鍵
+    } else if (lastKnownGameState !== 'LOBBY' &&
+        (!lobbyEnteredAt || !lobbyLeftAt || performance.now() - lobbyLeftAt >= 5000)) {
+      // 剛從戰鬥結算、載入中或選角返回大廳：徹底重置所有導航計時與移動鍵。
+      // 離開大廳不到 5 秒又回來是視窗開關造成的狀態抖動，不重置冷卻，否則等待就緒永遠歸不了零
       releaseAllMovementKeys();
       stopBattleMovement();
       lastBankOpenedAt = 0; // 重置累積開箱排程計時
