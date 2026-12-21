@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.55
+// @version      2.0.24.56
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.55';
+  const SCRIPT_VERSION = '2.0.24.56';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -5083,6 +5083,17 @@
 
   let raidLastClickAt = 0;
   let raidAnyFilterDone = false;
+  let raidAnyFilterTries = 0, raidAnyFilterClickedAt = 0;
+  // 「我能打的都可以」是否真的啟用：primary 可能是按鈕本身的強調樣式，不能單獨算數；
+  // 要嘛有 active/sel/aria-pressed，要嘛它亮著且同組「全部」沒亮，才算篩選生效
+  function raidAnyFilterActive(anyBtn, allBtn) {
+    if (!anyBtn) return false;
+    const marked = b => Boolean(b) && (b.classList.contains('active') || b.classList.contains('sel') ||
+      (typeof b.getAttribute === 'function' && b.getAttribute('aria-pressed') === 'true'));
+    if (marked(anyBtn)) return true;
+    if (!anyBtn.classList.contains('primary')) return false;
+    return !(marked(allBtn) || (allBtn && allBtn.classList.contains('primary')));
+  }
   // ==== 副本導航 (raid navigation) 開始 ====
   // 副本各區以「傳送點」或「門牆」相隔，遊戲 moveTo 與單純 A* 都不會穿過傳送點，
   // 因此這裡從玩家位置在遊戲的 32px 地形格上擴散一次（含已開啟的傳送點），再挑走得到的目標。
@@ -5630,7 +5641,7 @@
     return true;
   }
 
-  // 配對前先選好「打得了最難難度的副本」和難度。
+  // 配對前先調好能打的最難難度；指定副本才選卡，綜合配對不點卡避免鎖成單一副本。
   // 一定要在找「快速加入」按鈕之前做：目前難度今天打完時遊戲會把那顆按鈕鎖住，等按鈕亮才換就永遠換不了
   function prepareRaidChoice(state, click) {
     if (state.g || state.pool) return false;
@@ -5640,17 +5651,23 @@
     }
     const difficulty = raidDifficultyToPlay(state), choices = raidChoicesAt(state, difficulty);
     const isSelectedOk = choices.some(c => c.id === state.sel && c.ok);
-    const next = isSelectedOk ? null : choices.find(c => c.ok);
-    const card = next && document.querySelector(`#rs-list [data-rid="${next.id}"]`);
-    if (card) return click(card, `⚔️ 副本團本：改選能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本「${RAID_NAMES[next.id] || next.id}」...`);
-    if (next && document.getElementById('rs-list')) {
-      // 能打的副本卡不在畫面裡：捲動清單等它出現，不快速加入選錯的那個
-      const list = document.getElementById('rs-list');
-      try { list.scrollTop = list.scrollHeight; } catch (e) {}
-      updateStatus(`⚔️ 副本團本：找能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本卡中，先不快速加入...`);
-      return true;
+    const want = (config.autoRaidName || '').trim();
+    if (want) {
+      // 指定副本才點卡選取；綜合配對點單張卡會把選取鎖成單一副本，快速加入就只排那個
+      const next = isSelectedOk ? null : choices.find(c => c.ok);
+      const card = next && document.querySelector(`#rs-list [data-rid="${next.id}"]`);
+      if (card) return click(card, `⚔️ 副本團本：改選能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本「${RAID_NAMES[next.id] || next.id}」...`);
+      if (next && document.getElementById('rs-list')) {
+        // 能打的副本卡不在畫面裡：捲動清單等它出現，不快速加入選錯的那個
+        const list = document.getElementById('rs-list');
+        try { list.scrollTop = list.scrollHeight; } catch (e) {}
+        updateStatus(`⚔️ 副本團本：找能打【${RAID_DIFFICULTY_NAMES[difficulty]}】的副本卡中，先不快速加入...`);
+        return true;
+      }
     }
     if (setRaidDifficulty(state)) return true;
+    // 綜合配對：目前選取的副本不能打不擋，交給「我能打的都可以」篩選＋快速加入涵蓋全部能打的
+    if (!want) return false;
     if (!isSelectedOk || !document.getElementById('rg-q-diff') || raidDifficultySelectable(difficulty)) return false;
     // 選單鎖住：暫時忙碌就等；其他原因等幾秒還是鎖著，就先排別的難度
     if (!RAID_BUSY_REASONS.includes(state.info.raids[state.sel].why) && Date.now() - raidLastClickAt >= 2500) {
@@ -6010,13 +6027,21 @@
           updateStatus('⚔️ 副本團本：等待「我能打的都可以」按鈕，先不快速加入...');
           return true;
         }
-        const anyActive = anyBtn.classList.contains('primary') || anyBtn.classList.contains('active') ||
-          anyBtn.classList.contains('sel') || anyBtn.getAttribute('aria-pressed') === 'true';
-        if (!anyActive) {
-          // 按完下一輪驗證真的亮起才算完成，沒亮就重按，不先設 done
+        const allBtn = visibleBtn(t => t === '全部');
+        if (!raidAnyFilterActive(anyBtn, allBtn)) {
+          // 真的點下去，下一輪用同組「全部」相對驗證；沒生效就重按，不先設 done
+          if (Date.now() - raidAnyFilterClickedAt > 30000) raidAnyFilterTries = 0;
+          if (raidAnyFilterTries >= 3) {
+            updateStatus(`⚔️ 副本團本：「我能打的都可以」點了 ${raidAnyFilterTries} 次篩選仍未生效（全部鈕 ${allBtn ? allBtn.className : '找不到'}），先不快速加入...`);
+            return true;
+          }
+          if (Date.now() - raidLastClickAt < 2500) { updateStatus('⚔️ 副本團本：選取「我能打的都可以」，等待篩選生效...'); return true; }
+          raidAnyFilterTries++;
+          raidAnyFilterClickedAt = Date.now();
           return clickThrottled(anyBtn, '⚔️ 副本團本：選取「我能打的都可以」，等待篩選生效...');
         }
         raidAnyFilterDone = true;
+        raidAnyFilterTries = 0;
       }
       if (raidState && Date.now() - raidLastClickAt >= 2500) countRaidJoinTry(raidDifficultyToPlay(raidState));
       return clickThrottled(quickBtn, '⚔️ 副本團本：點擊快速加入配對...');
