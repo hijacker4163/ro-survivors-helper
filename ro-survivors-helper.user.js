@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.62
+// @version      2.0.24.63
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.62';
+  const SCRIPT_VERSION = '2.0.24.63';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2011,7 +2011,7 @@
     autoQuenchEnabled: true, // 自動淬鍊進圖鑑（非傳說套裝未登錄，賣裝前）
     autoSellQualities: [],
     autoSellKeepQualities: [],
-    autoSellKeepDifficulties: [1, 2, 3, 4, 5], // 副本難度裝符合保留品質才不賣：1 惡夢、2~5 地獄Ⅰ~Ⅳ
+    autoSellKeepDifficulties: [1, 2, 3, 4, 5, 6], // 副本難度裝符合保留品質才不賣：1 惡夢、2~6 地獄Ⅰ~Ⅴ
     autoSellKeepStats: [],
     autoSellKeepNames: '',
     autoSellKeepSlotFilters: ['武器','盾牌','頭部','護甲','披肩','鞋子','飾品'],
@@ -2151,7 +2151,10 @@
         merged.autoSellKeepQualities = Array.isArray(merged.autoSellKeepQualities)
           ? [...new Set(merged.autoSellKeepQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
         merged.autoSellKeepDifficulties = Array.isArray(merged.autoSellKeepDifficulties)
-          ? [...new Set(merged.autoSellKeepDifficulties.filter(d => Number.isInteger(d) && d >= 1 && d <= 5))] : [1, 2, 3, 4, 5];
+          ? [...new Set(merged.autoSellKeepDifficulties.filter(d => Number.isInteger(d) && d >= 1 && d <= 6))] : [1, 2, 3, 4, 5, 6];
+        // 舊版全勾（1~5）代表全部難度都保留，補上新難度地獄Ⅴ，避免地獄Ⅴ裝被賣掉
+        if ([1, 2, 3, 4, 5].every(d => merged.autoSellKeepDifficulties.includes(d)) && !merged.autoSellKeepDifficulties.includes(6))
+          merged.autoSellKeepDifficulties.push(6);
         if (!Number.isInteger(merged.autoSellTier) || merged.autoSellTier < 1 || merged.autoSellTier > 11) merged.autoSellTier = 0;
 
         // 依使用者需求：每次重整網頁時，統計數據 (進圖、通關、失敗、中斷) 自動重置為 0，保持當前會話全新統計
@@ -4732,16 +4735,18 @@
     return !findQuenchDoneButton();
   }
 
-  // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~5 地獄Ⅰ~Ⅳ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
-  const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
+  // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~6 地獄Ⅰ~Ⅴ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
+  const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ', '地獄Ⅴ'];
   function gearDifficultyOfCell(cell) {
-    const mark = /(?:^|\s)s-dg([1-5])(?:\s|$)/.exec(cell.querySelector('.bgp [class*="s-dg"]')?.className || '');
+    const mark = /(?:^|\s)s-dg([1-6])(?:\s|$)/.exec(cell.querySelector('.bgp [class*="s-dg"]')?.className || '');
     return mark ? Number(mark[1]) : 0;
   }
   function gearDifficultyOfText(text) {
-    const mark = /・(惡夢|地獄([ⅠⅡⅢⅣ]?))/.exec(text || '');
+    const mark = /・(惡夢|地獄(Ⅴ|Ⅳ|Ⅲ|Ⅱ|Ⅰ|V|IV|III|II|I)?)/.exec(text || '');
     if (!mark) return 0;
-    return mark[1] === '惡夢' ? 1 : 2 + Math.max(0, 'ⅠⅡⅢⅣ'.indexOf(mark[2] || 'Ⅰ'));
+    if (mark[1] === '惡夢') return 1;
+    const roman = { 'Ⅰ': 0, I: 0, 'Ⅱ': 1, II: 1, 'Ⅲ': 2, III: 2, 'Ⅳ': 3, IV: 3, 'Ⅴ': 4, V: 4 };
+    return 2 + (roman[mark[2]] ?? 0);
   }
   // 勾選的難度還要符合保留品質才不賣（保留品質未勾=不限，品質無法辨識不誤賣）
   const isKeptDifficulty = (difficulty, itemQuality = -1) => difficulty > 0 && (config.autoSellKeepDifficulties || []).includes(difficulty) && (!(config.autoSellKeepQualities || []).length || itemQuality === -1 || config.autoSellKeepQualities.includes(itemQuality));
@@ -5823,12 +5828,18 @@
     }
     return null;
   }
+  // 難度選單文字有羅馬數字兩種寫法（地獄Ⅴ／地獄V），兩種都認；用分隔符結尾避免地獄I 誤認地獄II
+  const RAID_DIFFICULTY_OPTION_ALIASES = [['普通'], ['惡夢'], ['地獄', '地獄Ⅰ', '地獄I'], ['地獄Ⅱ', '地獄II'], ['地獄Ⅲ', '地獄III'], ['地獄Ⅳ', '地獄IV'], ['地獄Ⅴ', '地獄V']];
+  function raidOptionMatchesDifficulty(text, difficulty) {
+    const t = (text || '').trim().replace(/^🔒\s*/, '');
+    return (RAID_DIFFICULTY_OPTION_ALIASES[difficulty] || []).some(name =>
+      t === name || t.startsWith(name + '・') || t.startsWith(name + '·') || t.startsWith(name + ' '));
+  }
   function raidMenuRemaining(difficulty) {
     const select = document.getElementById('rg-q-diff');
     if (!select) return null;
-    const name = RAID_DIFFICULTY_OPTION_NAMES[difficulty];
     const option = [...select.options].find(o => Number(o.value) === difficulty)
-      || [...select.options].find(o => (o.textContent || '').includes(name));
+      || [...select.options].find(o => raidOptionMatchesDifficulty(o.textContent, difficulty));
     const m = option && (option.textContent || '').match(/今天剩\s*(\d+)\s*\/\s*(\d+)/);
     return m ? Number(m[1]) : null;
   }
@@ -5855,16 +5866,12 @@
 
   // 遊戲難度選單是地面真相：option 沒鎖、沒停用、文字顯示今天還有剩，就是能選。
   // 對不到 option（value 格式不同）不擋，避免把能打的地獄誤判成不能選。
-  const RAID_DIFFICULTY_OPTION_NAMES = ['普通', '惡夢', '地獄', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
+  const RAID_DIFFICULTY_OPTION_NAMES = ['普通', '惡夢', '地獄', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ', '地獄Ⅴ'];
   function raidDifficultySelectable(difficulty) {
     const select = document.getElementById('rg-q-diff');
     if (!select) return true;
-    const name = RAID_DIFFICULTY_OPTION_NAMES[difficulty];
     const option = [...select.options].find(o => Number(o.value) === difficulty)
-      || [...select.options].find(o => {
-        const text = (o.textContent || '').trim().replace(/^🔒\s*/, '');
-        return text === name || text.startsWith(name + '・') || text.startsWith(name + '·');
-      });
+      || [...select.options].find(o => raidOptionMatchesDifficulty(o.textContent, difficulty));
     if (!option) return true;
     const text = option.textContent || '';
     // 只擋鎖定/停用；「今天剩」是目前選中副本的次數，不能拿來擋其他副本，
@@ -5874,8 +5881,8 @@
   }
 
   // ---- 自動選難度：從已解鎖的最高難度打起，次數用完再往下，直到普通也打滿 ----
-  const RAID_MAX_DIFFICULTY = 5;
-  const RAID_DIFFICULTY_NAMES = ['普通', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
+  const RAID_MAX_DIFFICULTY = 6; // 最難是地獄Ⅴ（難度編碼 6），解鎖/次數/戰力沿用 dmax、hu[難度-2]/hday 與戰力判定
+  const RAID_DIFFICULTY_NAMES = ['普通', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ', '地獄Ⅴ'];
   const RAID_MAX_JOIN_TRIES = 3;          // 連按這麼多次都排不進去（戰力或點數不夠等）就先換難度
   const RAID_JOIN_FAIL_MS = 10 * 60000;
   const raidFailedUntil = new Map();      // 難度 → 排不進去，這個時間前先跳過
