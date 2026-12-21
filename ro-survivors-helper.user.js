@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.56
+// @version      2.0.24.57
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.56';
+  const SCRIPT_VERSION = '2.0.24.57';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -2008,6 +2008,7 @@
     autoCardSynthBudget: 0,
     autoCardSynthRecipes: [],
     autoSellEnabled: false,
+    autoQuenchEnabled: true, // 自動淬鍊進圖鑑（非傳說套裝未登錄，賣裝前）
     autoSellQualities: [],
     autoSellKeepQualities: [],
     autoSellKeepDifficulties: [1, 2, 3, 4, 5], // 副本難度裝符合保留品質才不賣：1 惡夢、2~5 地獄Ⅰ~Ⅳ
@@ -2144,6 +2145,7 @@
           ? merged.autoCardSynthRecipes.filter(choice => choice && /^\d+$/.test(choice.id) &&
             typeof choice.name === 'string' && choice.name && typeof choice.result === 'string' && choice.result) : [];
         merged.autoSellEnabled = merged.autoSellEnabled === true;
+        merged.autoQuenchEnabled = merged.autoQuenchEnabled !== false;
         merged.autoSellQualities = Array.isArray(merged.autoSellQualities)
           ? [...new Set(merged.autoSellQualities.filter(q => Number.isInteger(q) && q >= 0 && q <= 4))] : [];
         merged.autoSellKeepQualities = Array.isArray(merged.autoSellKeepQualities)
@@ -4625,6 +4627,25 @@
     return (keepByTierQualityOnly || keepByStat || keepByName) && tierOk && qualityOk;
   }
 
+  // 自動淬鍊判斷：非傳說（史詩也淬）、詳情有「淬鍊進圖鑑」按鈕、未鑲卡、未登錄才淬。
+  // 穿著由掃描清單排除 .equipped、上鎖由鎖定按鈕文字（🔒 上鎖＝未上鎖）把關，皆在呼叫端。
+  // 品質無法辨識（-1）不淬，避免誤淬傳說。
+  function roQuenchDecision(cfg, itemQuality, detailText, hasQuenchButton) {
+    if (!cfg.autoQuenchEnabled || !hasQuenchButton) return false;
+    if (!(itemQuality >= 0 && itemQuality < 4)) return false;
+    if (/已插卡|已鑲嵌|已登錄|已淬鍊/.test(detailText || '')) return false;
+    return true;
+  }
+  // 套裝部位識別：同一次掃描同一套裝同一部位只淬一件，避免重複件被一起消耗。
+  function roQuenchSetKey(detailText) {
+    const set = /[（(]([^（）()]*套裝)\s*(\d+)\s*\/\s*(\d+)[）)]/.exec(detailText || '');
+    if (!set) return null;
+    const slot = /Tier\s*\d+\s*[·・]\s*([^\n·・]+)/.exec(detailText || '');
+    return set[1].trim() + '|' + (slot ? slot[1].trim() : '');
+  }
+  let lastQuenchCount = 0;
+  let lastQuenchFailed = 0;
+
   // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~5 地獄Ⅰ~Ⅳ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
   const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
   function gearDifficultyOfCell(cell) {
@@ -4643,6 +4664,7 @@
     const panel = event.currentTarget;
     config.autoSellKeepDifficulties = [...panel.querySelectorAll('[data-keep-difficulty]:checked')].map(input => Number(input.dataset.keepDifficulty));
     config.autoSellEnabled = panel.querySelector('#ro-sale-on').checked;
+    config.autoQuenchEnabled = panel.querySelector('#ro-quench-on')?.checked !== false;
     config.autoSellKeepQualities = [...panel.querySelectorAll('[data-keep-quality]:checked')].map(input => Number(input.dataset.keepQuality));
     config.autoSellTier = Number(panel.querySelector('#ro-sale-tier').value);
     config.autoSellKeepStats = [...panel.querySelectorAll('[data-keep-stat]:checked')].map(i => i.dataset.keepStat);
@@ -4831,9 +4853,12 @@
         const tierIds = [...grid().querySelectorAll(':scope > .item-cell[data-uid]:not(.equipped)')]
           .map(cell => cell.dataset.uid);
         const unprotectedIds = new Set();
+        const quenchedSetKeys = new Set();
+        lastQuenchCount = 0;
+        lastQuenchFailed = 0;
         for (const uid of tierIds) {
           const row = inventoryRow(uid);
-          if (!row || isKeptDifficulty(gearDifficultyOfCell(row), (() => { const m = (row.className || '').match(/\bq([0-4])\b/); return m ? Number(m[1]) : -1; })())) continue;
+          if (!row) continue;
           // HANS uses the 'locked' CSS class for job-restricted gear. The lock button
           // shows whether the selected item actually has sale protection.
           const alreadySelected = row.classList.contains('sel');
@@ -4856,6 +4881,35 @@
               const tierM=detailText.match(/Tier\s*(\d+)/); const itemTier=tierM?Number(tierM[1]):0;
               const qM=(row.className||'').match(/\bq([0-4])\b/); let itemQuality=qM?Number(qM[1]):-1;
               if (itemQuality===-1) { const dq=detailText.match(/(普通|優良|稀有|史詩|傳說)[^\n]{0,20}Tier\s*\d+/)||detailText.match(/Tier\s*\d+[^\n]{0,20}(普通|優良|稀有|史詩|傳說)/); if (dq) itemQuality=sellNames.indexOf(dq[1]); }
+              // 自動淬鍊排在賣裝之前：非傳說套裝部件未登錄就淬進圖鑑（史詩也淬）。
+              // 此處已排除穿著（清單不含 .equipped）與上鎖（鎖定鈕為「🔒 上鎖」＝未上鎖）；鑲卡在判斷函數擋。
+              const detailStart = detailText.lastIndexOf('詳情');
+              const quenchDetail = detailStart >= 0 ? detailText.slice(detailStart) : detailText;
+              const quenchBtn = [...panel.querySelectorAll('button')].find(b =>
+                /淬鍊進圖鑑/.test(b.innerText || '') && saleElementVisible(b) && !b.disabled);
+              const setKey = roQuenchSetKey(quenchDetail);
+              let quenched = false;
+              if (roQuenchDecision(config, itemQuality, quenchDetail, Boolean(quenchBtn)) &&
+                  !(setKey && quenchedSetKeys.has(setKey))) {
+                quenchBtn.click();
+                quenched = !inventoryRow(uid);
+                if (!quenched) {
+                  // 若跳確認視窗，只點含「淬鍊」文字區塊內的確認鈕，再驗證裝備消失。
+                  const confirmBtn = [...document.querySelectorAll('button')].find(b =>
+                    b !== quenchBtn && saleElementVisible(b) && !b.disabled &&
+                    /^(確認|確定|確認淬鍊|淬鍊)$/.test((b.innerText || '').trim()) &&
+                    /淬鍊/.test(b.parentElement?.parentElement?.innerText || b.parentElement?.innerText || ''));
+                  if (confirmBtn) { confirmBtn.click(); quenched = !inventoryRow(uid); }
+                }
+                if (quenched) {
+                  lastQuenchCount++;
+                  if (setKey) quenchedSetKeys.add(setKey);
+                } else {
+                  lastQuenchFailed++;
+                }
+              }
+              if (quenched) continue;
+              if (isKeptDifficulty(gearDifficultyOfCell(row), itemQuality)) continue;
               if (!roKeepDecision(config, itemTier, itemQuality, hasAnyKeepFilter, keepByStat, keepByName)) unprotectedIds.add(uid);
             }
         }
@@ -4920,7 +4974,7 @@
       if (config.enabled && isShopWindowOpen()) return beginClosingShop('商店視窗未關，自動關閉');
       return false;
     }
-    if (!config.autoSellEnabled && !['sent', 'closing'].includes(sale.phase)) return false;
+    if (!config.autoSellEnabled && !config.autoQuenchEnabled && !['sent', 'closing'].includes(sale.phase)) return false;
     const allowed = [0, 1, 2, 3, 4]; // 品質已改為保留條件，販賣涵蓋全部品質
     const limit = 11; const keepTier = config.autoSellTier;
     const note = showSaleStatus;
@@ -4960,9 +5014,17 @@
       }
       const tierIds = readSaleTierIds(limit);
       if (!tierIds) return stop('無法從背包讀取 Tier');
+      const quenchNote = lastQuenchCount ? '自動淬鍊 ' + lastQuenchCount + ' 件進圖鑑' +
+        (lastQuenchFailed ? '（' + lastQuenchFailed + ' 件未成功）' : '') : '';
+      if (!config.autoSellEnabled) {
+        sale = { phase: 'done' };
+        note(quenchNote || '自動淬鍊：沒有可淬鍊的非傳說套裝部件');
+        return true;
+      }
+      if (quenchNote) note(quenchNote + '，接著自動賣裝');
       if (!tierIds.size) {
         sale = { phase: 'done' };
-        note('沒有確認為未上鎖且符合 T 級的裝備');
+        note((quenchNote ? quenchNote + '；' : '') + '沒有確認為未上鎖且符合 T 級的裝備');
         return true;
       }
       sale = { phase: 'walk', start: now, next: 0, tierIds };
@@ -13580,6 +13642,7 @@
         ${IS_HANS_SERVER ? `
         <div id="ro-sale" style="padding:9px;background:#f2f6fa;border-radius:8px;color:#182945;font-size:13px;max-width:100%;overflow:hidden;word-break:break-word">
           <label><input type="checkbox" id="ro-sale-on" ${config.autoSellEnabled ? 'checked' : ''}> 自動賣裝備（啟動及每局回城）</label>
+          <label style="display:block"><input type="checkbox" id="ro-quench-on" ${config.autoQuenchEnabled !== false ? 'checked' : ''}> 自動淬鍊進圖鑑（非傳說套裝未登錄，史詩也淬；穿著/鑲卡/上鎖跳過，賣裝前先淬）</label>
           <label><input type="checkbox" id="ro-keep-enabled" ${config.autoSellKeepEnabled !== false ? 'checked' : ''}> 保留裝備 等階
             <select id="ro-sale-tier" style="background:#132337;color:white;padding:4px">
               <option value="">全部等階</option>
