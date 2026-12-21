@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RO Survivors 控制中心 (RO Controller)
 // @namespace    https://github.com/hijacker4163/ro-survivors-helper
-// @version      2.0.24.58
+// @version      2.0.24.59
 // @description  RO Survivors 控制中心：整合穩定組隊系統 (隊長自動邀請/隊員原地待命自動同意)、相容台版 HANS / Jerry 伺服器、全方位反作弊與反偵測金鐘罩、戰績持久化統計、智慧走位目標獵殺與多國語言支援
 // @author       Martian Rabbit
 // @homepage     https://github.com/hijacker4163/ro-survivors-helper
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const SCRIPT_VERSION = '2.0.24.58';
+  const SCRIPT_VERSION = '2.0.24.59';
 
   let activeBattleGameInstance = null;
   let lastBattleWon = null;
@@ -4645,6 +4645,37 @@
   }
   let lastQuenchCount = 0;
   let lastQuenchFailed = 0;
+  // 淬鍊確認視窗是非同步跳出的：點「淬鍊進圖鑑」後必須輪詢等視窗出現再點「淬鍊」，
+  // 點完等裝備真的消失才算成功。quenchWatch 記住我們開啟的確認視窗，視窗還開著時
+  // merchantTick 暫停掃描/賣裝/配對並補點確認，不會放著視窗走去賣裝或配對。
+  let quenchWatch = null;
+  let saleScanRunning = false;
+  const roSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function roWaitFor(check, timeoutMs, intervalMs = 100) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const value = check();
+      if (value) return value;
+      if (Date.now() >= deadline) return null;
+      await roSleep(intervalMs);
+    }
+  }
+  function findQuenchConfirmButton(exclude) {
+    const candidates = [...document.querySelectorAll('button')].filter(b =>
+      b !== exclude && saleElementVisible(b) && !b.disabled &&
+      /^(確認|確定|確認淬鍊|淬鍊)$/.test((b.innerText || '').trim()));
+    const ancestorText = (b, depth) => {
+      let node = b.parentElement;
+      for (let i = 0; node && i < depth; i++, node = node.parentElement) {
+        const text = node.innerText || '';
+        if (/取消/.test(text) && /淬鍊/.test(text)) return text;
+      }
+      return '';
+    };
+    // 強比對：確認視窗內含「裝備會消失/淬鍊進圖鑑/登錄」說明；弱比對：同視窗有取消鈕。
+    return candidates.find(b => /裝備會消失|淬鍊進.*圖鑑|登錄/.test(ancestorText(b, 6))) ||
+      candidates.find(b => ancestorText(b, 6)) || null;
+  }
 
   // 副本難度裝：背包格子有難度標記（s-dg1 惡夢、s-dg2~5 地獄Ⅰ~Ⅳ），物品名稱也會寫「・惡夢」「・地獄Ⅱ」
   const GEAR_DIFFICULTY_NAMES = ['', '惡夢', '地獄Ⅰ', '地獄Ⅱ', '地獄Ⅲ', '地獄Ⅳ'];
@@ -4677,7 +4708,7 @@
     config.autoUpgradeTarget = Number(panel.querySelector('#ro-upgrade-target')?.value) || 10;
     config.autoPickTimeoutMin = Number(panel.querySelector('#ro-pick-timeout')?.value) || 0;
     saveConfig();
-    if (sale.phase === 'sent') return; // Keep verifying an already submitted transaction.
+    if (sale.phase === 'sent' || sale.phase === 'quenching') return; // 淬鍊/掃描中不重置，避免平行掃描；新設定下次掃描生效
     if (['opening', 'scan', 'confirm'].includes(sale.phase)) {
       skipMerchantSale('販賣設定已變更，下次回到大廳時套用');
       return;
@@ -4785,7 +4816,7 @@
     return Number.isSafeInteger(price) && price > 0 ? { id: cell.dataset.uid, price, quality: Number(match[1] || 0) } : null;
   }
 
-  function readSaleTierIds(limit) {
+  async function readSaleTierIds(limit) {
     const charButton = document.getElementById('lobby-char');
     const panel = document.getElementById('charpanel');
     const close = panel?.querySelector('#cp-back');
@@ -4857,6 +4888,7 @@
         lastQuenchCount = 0;
         lastQuenchFailed = 0;
         for (const uid of tierIds) {
+          if (!config.enabled) break; // 使用者停止運作：非同步掃描也要停，不要繼續淬鍊
           const row = inventoryRow(uid);
           if (!row) continue;
           // HANS uses the 'locked' CSS class for job-restricted gear. The lock button
@@ -4891,16 +4923,28 @@
               let quenched = false;
               if (roQuenchDecision(config, itemQuality, quenchDetail, Boolean(quenchBtn)) &&
                   !(setKey && quenchedSetKeys.has(setKey))) {
+                quenchWatch = { uid, since: Date.now(), next: 0 };
+                showSaleStatus('自動淬鍊：等待確認視窗…');
                 quenchBtn.click();
-                quenched = !inventoryRow(uid);
-                if (!quenched) {
-                  // 若跳確認視窗，只點含「淬鍊」文字區塊內的確認鈕，再驗證裝備消失。
-                  const confirmBtn = [...document.querySelectorAll('button')].find(b =>
-                    b !== quenchBtn && saleElementVisible(b) && !b.disabled &&
-                    /^(確認|確定|確認淬鍊|淬鍊)$/.test((b.innerText || '').trim()) &&
-                    /淬鍊/.test(b.parentElement?.parentElement?.innerText || b.parentElement?.innerText || ''));
-                  if (confirmBtn) { confirmBtn.click(); quenched = !inventoryRow(uid); }
+                // 確認視窗非同步跳出：輪詢等它出現（最多 5 秒）再點「淬鍊」，
+                // 不能點完同一瞬間就找按鈕（.58 卡視窗的根因）。
+                const confirmBtn = await roWaitFor(
+                  () => !config.enabled ? 'stopped' : !inventoryRow(uid) ? 'gone' : findQuenchConfirmButton(quenchBtn), 5000);
+                if (confirmBtn === 'gone' || !inventoryRow(uid)) {
+                  quenched = true;
+                } else if (confirmBtn && confirmBtn !== 'stopped') {
+                  showSaleStatus('自動淬鍊：確認淬鍊中…');
+                  confirmBtn.click();
+                  // 點完等裝備真的消失（最多 5 秒）；視窗還開著就補點（最多 3 次）。
+                  quenched = Boolean(await roWaitFor(() => !inventoryRow(uid), 5000));
+                  for (let retries = 0; !quenched && retries < 3; retries++) {
+                    const again = findQuenchConfirmButton(quenchBtn);
+                    if (!again) break;
+                    again.click();
+                    quenched = Boolean(await roWaitFor(() => !inventoryRow(uid), 3000));
+                  }
                 }
+                if (!findQuenchConfirmButton(quenchBtn)) quenchWatch = null;
                 if (quenched) {
                   lastQuenchCount++;
                   if (setKey) quenchedSetKeys.add(setKey);
@@ -4908,6 +4952,7 @@
                   lastQuenchFailed++;
                 }
               }
+              if (quenchWatch) break; // 確認視窗還開著：停掃描，交給 merchantTick 看門狗補點，不走賣裝/配對
               if (quenched) continue;
               if (isKeptDifficulty(gearDifficultyOfCell(row), itemQuality)) continue;
               if (!roKeepDecision(config, itemTier, itemQuality, hasAnyKeepFilter, keepByStat, keepByName)) unprotectedIds.add(uid);
@@ -4968,7 +5013,73 @@
     return false;
   }
 
+  // 背包掃描（含自動淬鍊）是非同步的：掃完才決定賣裝，淬鍊確認視窗還開著就不進賣裝。
+  function finishSaleScan(tierIds) {
+    const note = showSaleStatus;
+    if (!config.enabled) { quenchWatch = null; sale = { phase: 'ready' }; return; }
+    if (quenchWatch && findQuenchConfirmButton(null)) {
+      sale = { phase: 'quenching', scanDone: true, start: Date.now(), next: 0 };
+      note('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
+      return;
+    }
+    quenchWatch = null;
+    if (!tierIds) { skipMerchantSale('無法從背包讀取 Tier'); return; }
+    const quenchNote = lastQuenchCount ? '自動淬鍊 ' + lastQuenchCount + ' 件進圖鑑' +
+      (lastQuenchFailed ? '（' + lastQuenchFailed + ' 件未成功）' : '') : '';
+    if (!config.autoSellEnabled) {
+      sale = { phase: 'done' };
+      note(quenchNote || '自動淬鍊：沒有可淬鍊的非傳說套裝部件');
+      return;
+    }
+    if (quenchNote) note(quenchNote + '，接著自動賣裝');
+    if (!tierIds.size) {
+      sale = { phase: 'done' };
+      note((quenchNote ? quenchNote + '；' : '') + '沒有確認為未上鎖且符合 T 級的裝備');
+      return;
+    }
+    sale = { phase: 'walk', start: Date.now(), next: 0, tierIds };
+  }
+
   function merchantTick() {
+    const now0 = Date.now();
+    if (saleScanRunning && sale.phase !== 'quenching') sale = { phase: 'quenching', start: now0, next: 0 };
+    // 淬鍊確認視窗看門狗：我們開啟的視窗還開著時，暫停掃描/賣裝/配對並補點「淬鍊」，
+    // 不會像 .58 一樣視窗還開著就關背包走去賣裝/配對。
+    if (sale.phase === 'quenching') {
+      const confirmBtn = findQuenchConfirmButton(null);
+      if (confirmBtn && (sale.scanDone || now0 - (sale.start || now0) > 180000)) {
+        if ((sale.clicks || 0) >= 10) {
+          showSaleStatus('自動淬鍊確認視窗仍開著，已暫停賣裝/配對，請手動確認或取消');
+          return true;
+        }
+        if (now0 >= (sale.next || 0)) { confirmBtn.click(); sale.clicks = (sale.clicks || 0) + 1; sale.next = now0 + 1000; }
+        showSaleStatus('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
+        return true;
+      }
+      if (sale.scanDone && !confirmBtn) {
+        quenchWatch = null;
+        const panel = document.getElementById('charpanel');
+        if (saleElementVisible(panel)) panel.querySelector('#cp-back')?.click();
+        sale = { phase: 'ready' };
+        showSaleStatus('自動淬鍊確認完成，重新掃描背包');
+        return true;
+      }
+      showSaleStatus('自動淬鍊/掃描背包中，暫停賣裝/配對…');
+      return true;
+    }
+    if (quenchWatch) {
+      const confirmBtn = findQuenchConfirmButton(null);
+      if (confirmBtn) {
+        if ((quenchWatch.clicks || 0) >= 10) {
+          showSaleStatus('自動淬鍊確認視窗仍開著，已暫停賣裝/配對，請手動確認或取消');
+          return true;
+        }
+        if (now0 >= (quenchWatch.next || 0)) { confirmBtn.click(); quenchWatch.clicks = (quenchWatch.clicks || 0) + 1; quenchWatch.next = now0 + 1000; }
+        showSaleStatus('自動淬鍊確認視窗開著，暫停賣裝/配對，確認中…');
+        return true;
+      }
+      quenchWatch = null;
+    }
     // 賣裝已結束但商店還開著（無可賣/賣完沒關掉）：自動關窗，不要卡在等待關閉。
     if (sale.phase === 'done') {
       if (config.enabled && isShopWindowOpen()) return beginClosingShop('商店視窗未關，自動關閉');
@@ -5012,22 +5123,23 @@
         note('等待角色背包關閉後再檢查 Tier');
         return true;
       }
-      const tierIds = readSaleTierIds(limit);
-      if (!tierIds) return stop('無法從背包讀取 Tier');
-      const quenchNote = lastQuenchCount ? '自動淬鍊 ' + lastQuenchCount + ' 件進圖鑑' +
-        (lastQuenchFailed ? '（' + lastQuenchFailed + ' 件未成功）' : '') : '';
-      if (!config.autoSellEnabled) {
-        sale = { phase: 'done' };
-        note(quenchNote || '自動淬鍊：沒有可淬鍊的非傳說套裝部件');
-        return true;
-      }
-      if (quenchNote) note(quenchNote + '，接著自動賣裝');
-      if (!tierIds.size) {
-        sale = { phase: 'done' };
-        note((quenchNote ? quenchNote + '；' : '') + '沒有確認為未上鎖且符合 T 級的裝備');
-        return true;
-      }
-      sale = { phase: 'walk', start: now, next: 0, tierIds };
+      // 掃描含淬鍊等待（非同步）：期間 phase=quenching，merchantTick 回 true 擋住賣裝/配對。
+      sale = { phase: 'quenching', start: now, next: 0 };
+      saleScanRunning = true;
+      note('自動淬鍊/掃描背包中，暫停賣裝/配對…');
+      readSaleTierIds(limit)
+        .then(tierIds => { saleScanRunning = false; finishSaleScan(tierIds); })
+        .catch(error => {
+          saleScanRunning = false;
+          console.warn('[RO Controller] sale scan', error);
+          if (quenchWatch && findQuenchConfirmButton(null)) {
+            sale = { phase: 'quenching', scanDone: true, start: Date.now(), next: 0 };
+          } else {
+            quenchWatch = null;
+            skipMerchantSale('背包掃描異常，請檢查畫面');
+          }
+        });
+      return true;
     }
     if (now - sale.start > 25000) return stop('商店逾時，請檢查畫面');
     if (!visible(shop)) {
@@ -10589,7 +10701,8 @@
       case 'NPC_DIALOG':
       case 'WIKI_WINDOW':
         if (IS_HANS_SERVER && (state === 'LOBBY' || isShopWindowOpen() || sale.phase === 'closing' ||
-            (state === 'NPC_DIALOG' && ['opening', 'scan', 'confirm', 'sent', 'closing'].includes(sale.phase)))) {
+            sale.phase === 'quenching' || quenchWatch ||
+            (state === 'NPC_DIALOG' && ['opening', 'scan', 'confirm', 'sent', 'closing', 'quenching'].includes(sale.phase)))) {
           try {
             if (merchantTick()) return;
             if (sale.phase === 'done' && upgradeTick()) return;
